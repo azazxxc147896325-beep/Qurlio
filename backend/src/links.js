@@ -1,0 +1,22 @@
+import { randomBytes } from 'node:crypto'
+
+export async function createLink(db, originalUrl) {
+  if (typeof originalUrl !== 'string' || !/^https?:\/\//i.test(originalUrl)) return null
+  const url = URL.parse(originalUrl)
+  if (!url || url.username || url.password) return null
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    const shortCode = randomBytes(6).toString('base64url')
+    try {
+      return await db.url.create({ data: { originalUrl: url.href, shortCode } })
+    } catch (error) {
+      if (error.code !== 'P2002' || attempt === 5) throw error
+    }
+  }
+}
+
+export async function visit(db, shortCode) {
+  const link = await db.url.findUnique({ where: { shortCode } })
+  if (!link) return null
+  await db.clickEvent.create({ data: { urlId: link.id } })
+  return link.originalUrl
+}

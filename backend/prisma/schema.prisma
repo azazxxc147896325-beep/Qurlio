@@ -1,0 +1,29 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Url {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  originalUrl String @map("original_url")
+  shortCode String @unique @map("short_code")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  clicks ClickEvent[]
+
+  @@map("urls")
+}
+
+model ClickEvent {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  urlId String @map("url_id") @db.Uuid
+  clickedAt DateTime @default(now()) @map("clicked_at") @db.Timestamptz(6)
+  url Url @relation(fields: [urlId], references: [id], onDelete: Restrict)
+
+  @@index([urlId, clickedAt])
+  @@map("click_events")
+}
