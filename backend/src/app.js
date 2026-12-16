@@ -34,11 +34,12 @@ export function createApp({ db, baseUrl, renderQR }) {
     res.type('png').send(await renderQR(shorten(res.locals.link)))
   })
 
-  app.get('/api/urls/:id/stats', async (req, res) => {
+  app.get(['/api/urls/stats', '/api/urls/:id/stats'], async (req, res) => {
+    const linkId = res.locals.link?.id ?? null
     const daily = await db.$queryRaw`
       SELECT to_char(clicked_at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD') AS day,
              count(*)::int AS clicks
-      FROM click_events WHERE url_id = ${res.locals.link.id}::uuid
+      FROM click_events WHERE (${linkId}::uuid IS NULL OR url_id = ${linkId}::uuid)
       GROUP BY 1 ORDER BY 1`
     res.json({ total: daily.reduce((n, row) => n + row.clicks, 0), daily })
   })

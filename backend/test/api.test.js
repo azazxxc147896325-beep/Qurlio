@@ -43,7 +43,7 @@ test('HTTP link lifecycle, QR input and Bangkok daily counts', { timeout: 15000 
         FROM urls`)
     },
     clickEvent: { create: ({ data }) => rows('INSERT INTO click_events(url_id) VALUES ($1)', data.urlId) },
-    $queryRaw: (parts, id) => rows(parts.join('$1'), id)
+    $queryRaw: (parts, ...args) => rows(parts.reduce((sql, part, i) => sql + '$' + i + part), ...args)
   }
   const server = createServer(createApp({
     db, baseUrl: 'https://short.example', renderQR: url => QRCode.toBuffer(url)
@@ -67,7 +67,11 @@ test('HTTP link lifecycle, QR input and Bangkok daily counts', { timeout: 15000 
     assert.equal(redirect.headers.location, originalUrl)
   }
   assert.equal((await history()).clicks, 2)
+  const second = await send(server, api, { originalUrl })
+  await send(server, '/' + JSON.parse(second.data).shortCode)
   await rows("UPDATE click_events SET clicked_at='2026-12-16 17:00:00+00'")
+  const combined = await send(server, api + '/stats')
+  assert.deepEqual(JSON.parse(combined.data), { total: 3, daily: [{ day: '2026-12-17', clicks: 3 }] })
   const stats = await send(server, api + '/' + id + '/stats')
   assert.deepEqual(JSON.parse(stats.data), { total: 2, daily: [{ day: '2026-12-17', clicks: 2 }] })
 })
