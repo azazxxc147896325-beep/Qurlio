@@ -9,9 +9,9 @@
     "migrate": "prisma migrate deploy"
   },
   "dependencies": {
-    "@prisma/client": "6.19.0",
+    "@prisma/client": "6.19.3",
     "express": "^5.1.0",
     "qrcode": "^1.5.4"
   },
-  "devDependencies": { "prisma": "6.19.0" }
+  "devDependencies": { "@electric-sql/pglite": "0.4.3", "prisma": "6.19.3" }
 }
