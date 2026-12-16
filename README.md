@@ -29,3 +29,19 @@ npm start
 ส่ง POST /api/urls ด้วย JSON `{"originalUrl":"https://example.org/"}` แล้วเปิด shortUrl เพื่อบันทึกคลิก ดูประวัติที่ GET /api/urls และใช้ id ที่ได้กับ GET /api/urls/:id/qr และ GET /api/urls/:id/stats
 
 MVP แสดงประวัติรวมโดยไม่มีระบบบัญชี หลีกเลี่ยงลิงก์ส่วนตัว ก่อนเปิดสาธารณะให้จำกัดอัตราคำขอและปิดการเข้าถึงตารางโดยตรงผ่าน Supabase Data API
+
+## Dashboard
+
+ใช้ Node.js 24 เปิด Terminal ที่โฟลเดอร์โปรเจกต์
+
+```sh
+cd frontend
+npm install
+npm run build
+cd ../backend
+npm start
+```
+
+เปิด http://localhost:3000 หลัง build แล้ว Express จะให้บริการทั้งหน้าเว็บและ API หากต้องการแก้หน้าเว็บระหว่างพัฒนา ให้เปิดอีก Terminal ใน frontend แล้วรัน `npm run dev` โดย Vite จะส่งคำขอ /api ไปยังพอร์ต 3000
+
+เมื่อนำขึ้นออนไลน์ ให้ build frontend ก่อนเริ่ม backend และตั้ง PUBLIC_BASE_URL เป็น URL สาธารณะของเซิร์ฟเวอร์ เพื่อให้ลิงก์และ QR ใช้งานจากอุปกรณ์อื่นได้
