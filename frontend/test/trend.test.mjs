@@ -25,3 +25,18 @@ for (const days of [7,30,90]) {
     assert.equal(result.total, 1)
   })
 }
+
+test('aligns corresponding dates, counts quiet days and resolves ties to latest peak', () => {
+  const result = trend([
+    {day:'2026-12-04', clicks:5},
+    {day:'2026-12-11', clicks:2},
+    {day:'2026-12-16', clicks:2}
+  ], 7, now)
+  assert.equal(result.data[0].previousClicks, 5)
+  assert.equal(result.data[0].delta, -3)
+  assert.equal(result.data[5].delta, 2)
+  assert.equal(result.change, -20)
+  assert.equal(result.average, 4 / 7)
+  assert.equal(result.peak, result.data[5])
+  assert.equal(trend([], 7, now).peak, null)
+})
