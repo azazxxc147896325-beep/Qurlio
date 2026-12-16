@@ -84,3 +84,16 @@ npm start
 เปิด http://localhost:3000 หลัง build แล้ว Express จะให้บริการทั้งหน้าเว็บและ API หากต้องการแก้หน้าเว็บระหว่างพัฒนา ให้เปิดอีก Terminal ใน frontend แล้วรัน `npm run dev` โดย Vite จะส่งคำขอ /api ไปยังพอร์ต 3000
 
 เมื่อนำขึ้นออนไลน์ ให้ build frontend ก่อนเริ่ม backend และตั้ง PUBLIC_BASE_URL เป็น URL สาธารณะของเซิร์ฟเวอร์ เพื่อให้ลิงก์และ QR ใช้งานจากอุปกรณ์อื่นได้
+
+## เดโมบน Render Free
+
+1. ตรวจว่า Render ไม่มีวิธีชำระเงินที่ผูกอยู่และ Supabase อยู่ในแผน Free หากหน้าสรุปมีค่าใช้จ่ายให้หยุดก่อนยืนยัน
+2. ใน Render Dashboard เลือก New → Blueprint เชื่อม GitHub เลือก Qurlio สาขา main และใช้ render.yaml ที่รากโปรเจกต์
+3. ใส่เฉพาะค่า DIRECT_URL จาก backend/.env ในช่องลับของ Render ใช้ Supabase Session pooler พอร์ต 5432
+4. ตรวจให้มีเพียง Web Service เดียว แผน Free แล้วเลือก Deploy Blueprint ตรวจ /healthz และสแกน QR ที่สร้างจากโดเมน HTTPS จริง
+
+Express เสิร์ฟไฟล์ React และ URL API บนพอร์ตของ Render ส่วน Analytics รันเป็นอีก process บน loopback ภายในเครื่องเดียวกัน ทั้งคู่ deploy และหยุดพร้อมกัน การตั้งค่านี้ต่างจาก Docker Compose ที่แยกคอนเทนเนอร์
+
+สคริปต์เริ่มระบบสร้าง token ชั่วคราวและกำหนด PUBLIC_BASE_URL จาก RENDER_EXTERNAL_URL ใช้ Prisma migrate deploy บน schema qurlio_demo เท่านั้น ประวัติเดโมเป็นสาธารณะ ห้ามใช้ข้อมูลส่วนตัว ทั้งสอง process ใช้บัญชีฐานข้อมูลเดียวกัน การแยก schema ไม่ได้จำกัดสิทธิ์ของบัญชีดังกล่าว
+
+ปิด auto deploy ไว้ หากต้องการอัปเดตโค้ดให้เลือก Manual Deploy และตรวจการตั้งค่า Blueprint ก่อน sync หาก deploy มีปัญหา ให้ย้อนกลับไปใช้ commit ที่ผ่านการตรวจและตรวจสอบความเข้ากันได้ของ migration ก่อน

@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: qurlio
+    runtime: node
+    region: singapore
+    plan: free
+    branch: main
+    autoDeployTrigger: 'off'
+    buildCommand: >-
+      npm --prefix backend ci --include=dev --no-audit --no-fund &&
+      npm --prefix backend run generate &&
+      npm --prefix frontend install --include=dev --no-audit --no-fund &&
+      npm --prefix frontend run build
+    startCommand: cd backend && node scripts/render-start.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DIRECT_URL
+        sync: false
+      - key: TRUST_PROXY_HOPS
+        value: "1"
