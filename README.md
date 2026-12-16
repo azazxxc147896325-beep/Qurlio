@@ -21,6 +21,7 @@ Migration เปิด Row Level Security บนทั้งสองตาร�
 ```sh
 npm run generate
 npm run migrate
+npm run check:db
 npm test
 npm start
 ```

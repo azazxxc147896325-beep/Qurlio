@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { createServer, request } from 'node:http'
 import { duplexPair } from 'node:stream'
-import { text } from 'node:stream/consumers'
+import QRCode from 'qrcode'
+import { buffer, text } from 'node:stream/consumers'
 import test from 'node:test'
 import { createApp } from '../src/app.js'
 import { migratedDatabase } from '../test-support/database.js'
@@ -15,7 +16,8 @@ function send(server, path, body) {
       createConnection: () => client,
       headers: { 'Content-Type': 'application/json', Connection: 'close' }
     }, res => {
-      text(res).then(data => resolve({
+      const read = res.headers['content-type'] === 'image/png' ? buffer : text
+      read(res).then(data => resolve({
         status: res.statusCode, headers: res.headers, data
       }), reject)
     })
@@ -44,7 +46,7 @@ test('HTTP link lifecycle, QR input and Bangkok daily counts', { timeout: 15000 
     $queryRaw: (parts, id) => rows(parts.join('$1'), id)
   }
   const server = createServer(createApp({
-    db, baseUrl: 'https://short.example', renderQR: url => Buffer.from(url)
+    db, baseUrl: 'https://short.example', renderQR: url => QRCode.toBuffer(url)
   }))
   const api = '/api/urls'
   assert.equal((await send(server, api, { originalUrl: 'invalid' })).status, 400)
@@ -55,7 +57,7 @@ test('HTTP link lifecycle, QR input and Bangkok daily counts', { timeout: 15000 
   const { id, shortUrl, shortCode } = JSON.parse(created.data)
   assert.equal(shortUrl, 'https://short.example/' + shortCode)
   const qr = await send(server, api + '/' + id + '/qr')
-  assert.equal(qr.data, shortUrl)
+  assert.deepEqual(qr.data, await QRCode.toBuffer(shortUrl))
   assert.equal(qr.headers['content-type'], 'image/png')
   const history = async () => JSON.parse((await send(server, api)).data)[0]
   assert.deepEqual(await history(), { id, originalUrl, shortCode, shortUrl, clicks: 0 })
