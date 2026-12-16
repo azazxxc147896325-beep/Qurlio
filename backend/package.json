@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
+    "start:analytics": "node --env-file-if-exists=.env src/analytics/server.js",
     "test": "node --test",
     "generate": "prisma generate",
     "check:db": "node --env-file-if-exists=.env scripts/check-db.js",

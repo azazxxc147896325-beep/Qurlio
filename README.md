@@ -2,7 +2,39 @@
 
 API สำหรับย่อลิงก์ สร้าง QR Code และดูยอดคลิกรายวันตามเวลาไทย พัฒนาด้วย Express 5 และ Prisma 6
 
-ใช้ Node.js 24 และ PostgreSQL ในฐานข้อมูลแยกสำหรับโปรเจกต์นี้
+## เปิดด้วย Docker Compose
+
+เปิด Docker Desktop แล้วรันจากโฟลเดอร์ Qurlio
+
+```sh
+./scripts/start-local.sh
+```
+
+เปิด [Dashboard](http://localhost:8080) ใช้ PostgreSQL ใน Docker แยกจาก Supabase และไม่ต้องตั้งไฟล์ .env ข้อมูลเดิมใน Supabase จะไม่ปรากฏบนเว็บนี้ หากพอร์ตซ้ำใช้ `QURLIO_PORT=8081 ./scripts/start-local.sh` และเปิดพอร์ต 8081
+
+```mermaid
+flowchart LR
+  B[Browser] -->|localhost 8080| F[React + Nginx]
+  F -->|API และลิงก์สั้น| U[URL Service]
+  U -->|HTTP พร้อม Bearer token| A[Analytics Service]
+  subgraph PostgreSQL
+    L[(urls)]
+    C[(click_events)]
+  end
+  U --> L
+  A --> C
+```
+
+- db เริ่มก่อน migrate ซึ่งสร้างตาราง ตั้งสิทธิ์และสร้าง token ครั้งแรก สถานะ Exited 0 ของ migrate คือทำงานสำเร็จ
+- url-service จัดการลิงก์และ QR ส่วน analytics-service บันทึกเหตุการณ์และคำนวณสถิติ ใช้ PostgreSQL ร่วมกัน แต่ละ role อ่านและเพิ่มแถวได้เฉพาะตารางของตัวเอง
+- หาก Analytics ไม่ตอบภายใน 3 วินาที URL Service ยังส่ง 302 ได้ แต่อาจขาดยอดคลิก ไม่มีคิวส่งซ้ำ การอ่านสถิติที่ล้มเหลวตอบ 503
+- เปิดเฉพาะ frontend ที่ loopback ของเครื่องนี้ ใช้รหัสฐานข้อมูลและ scripts/compose-roles.sql เฉพาะเดโมใน Docker ห้ามใช้กับ Supabase หรือ production
+- `docker compose logs -f url-service analytics-service` ดูบันทึกการทำงาน และ `docker compose down` หยุดระบบโดยเก็บข้อมูลใน volume
+- `node scripts/check-compose.mjs` ใช้ Node.js 24 ทดสอบทั้งระบบ โดยเพิ่มลิงก์ example.org และหนึ่งคลิกในฐานข้อมูลเดโม หากเปลี่ยนพอร์ตให้กำหนด QURLIO_PORT ค่าเดียวกัน
+
+## รันแบบเดิมโดยไม่ใช้ Docker
+
+ใช้ Node.js 24 และ PostgreSQL ในฐานข้อมูลแยกสำหรับโปรเจกต์นี้ ถ้าไม่ได้ตั้ง ANALYTICS_URL จะใช้โมดูลสถิติใน process เดียวตามเดิม
 
 ```sh
 cd backend

@@ -5,6 +5,8 @@ import { duplexPair } from 'node:stream'
 import QRCode from 'qrcode'
 import { buffer, text } from 'node:stream/consumers'
 import test from 'node:test'
+import { createAnalyticsApp } from '../src/analytics/app.js'
+import { analyticsClient } from '../src/analytics/client.js'
 import { createApp } from '../src/app.js'
 import { migratedDatabase } from '../test-support/database.js'
 
@@ -28,7 +30,12 @@ function send(server, path, body, headers = {}, ip = "127.0.0.1") {
   })
 }
 
-test('HTTP link lifecycle, QR input and Bangkok daily counts', { timeout: 15000 }, async t => {
+async function serviceRequest(server, url, options) {
+  const response = await send(server, url.pathname, options.body && JSON.parse(options.body), options.headers)
+  return new Response(response.status === 204 ? null : response.data, {status:response.status})
+}
+
+async function checkLifecycle(t, mode) {
   const pg = await migratedDatabase(t)
   const rows = async (sql, ...params) => (await pg.query(sql, params)).rows
   const fields = 'id, original_url AS "originalUrl", short_code AS "shortCode"'
@@ -40,15 +47,22 @@ test('HTTP link lifecycle, QR input and Bangkok daily counts', { timeout: 15000 
       findUnique: async ({ where }) => (await rows(
         'SELECT ' + fields + ' FROM urls WHERE ' + (where.id ? 'id' : 'short_code') + '=$1',
         where.id ?? where.shortCode))[0],
-      findMany: async () => rows(`SELECT ${fields},
-        json_build_object('clicks', (SELECT count(*) FROM click_events WHERE url_id = urls.id)) AS "_count"
-        FROM urls`)
+      findMany: async () => rows('SELECT ' + fields + ' FROM urls')
     },
-    clickEvent: { create: ({ data }) => rows('INSERT INTO click_events(url_id) VALUES ($1)', data.urlId) },
+    clickEvent: {
+      create: ({ data }) => rows('INSERT INTO click_events(url_id) VALUES ($1)', data.urlId),
+      groupBy: () => rows(`SELECT url_id AS "urlId", json_build_object('_all', count(*)) AS "_count"
+        FROM click_events GROUP BY url_id`)
+    },
     $queryRaw: (parts, ...args) => rows(parts.reduce((sql, part, i) => sql + '$' + i + part), ...args)
   }
+  const token = 'test-only'
+  const service = createServer(createAnalyticsApp({ db, token }))
+  const analytics = mode === 'split'
+    ? analyticsClient('http://analytics-service:3001', token, serviceRequest.bind(null, service))
+    : undefined
   const server = createServer(createApp({
-    db, baseUrl: 'https://short.example', renderQR: url => QRCode.toBuffer(url)
+    db, analytics, baseUrl: 'https://short.example', renderQR: url => QRCode.toBuffer(url)
   }))
   const api = '/api/urls'
   assert.equal((await send(server, api, { originalUrl: 'invalid' })).status, 400)
@@ -76,6 +90,31 @@ test('HTTP link lifecycle, QR input and Bangkok daily counts', { timeout: 15000 
   assert.deepEqual(JSON.parse(combined.data), { total: 3, daily: [{ day: '2026-12-17', clicks: 3 }] })
   const stats = await send(server, api + '/' + id + '/stats')
   assert.deepEqual(JSON.parse(stats.data), { total: 2, daily: [{ day: '2026-12-17', clicks: 2 }] })
+}
+
+for (const mode of ['standalone', 'split']) {
+  test(mode + ' HTTP lifecycle, QR and Bangkok statistics', { timeout: 15000 }, t => checkLifecycle(t, mode))
+}
+
+test('analytics rejects unauthenticated requests and malformed events', async () => {
+  const server = createServer(createAnalyticsApp({db: {}, token: 'test-only'}))
+  assert.equal((await send(server, '/counts')).status, 401)
+  assert.equal((await send(server, '/events', {urlId: 'invalid'}, {Authorization:'Bearer test-only'})).status, 400)
+  assert.throws(() => createAnalyticsApp({ db: {} }), /token/)
+})
+
+test('unavailable analytics does not block redirects or invent zero totals', async () => {
+  const link = { id:'sample', originalUrl:'https://example.org/', shortCode:'abcdefgh' }
+  const db = { url: { findUnique: () => link, findMany: () => [link] } }
+  const analytics = analyticsClient('http://analytics-service:3001', 'test', async () => {
+    throw new Error('Unavailable')
+  })
+  const server = createServer(createApp({ db, analytics, baseUrl:'https://short.example' }))
+  const redirect = await send(server, '/abcdefgh')
+  assert.equal(redirect.status, 302)
+  assert.equal(redirect.headers.location, link.originalUrl)
+  assert.equal((await send(server, '/api/urls')).status, 503)
+  assert.equal((await send(server, '/api/urls/stats')).status, 503)
 })
 
 test('creation limit applies before writes and resets independently of other visitors', async t => {

@@ -1,0 +1,33 @@
+import { readFileSync } from 'node:fs'
+
+export function analyticsToken() {
+  const file = process.env.ANALYTICS_TOKEN_FILE
+  return file ? readFileSync(file, 'utf8').trim() : process.env.ANALYTICS_TOKEN
+}
+
+export function analyticsClient(base, token, request = fetch) {
+  const url = new URL(base)
+  if (!token || !['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
+    throw new Error('Invalid analytics configuration')
+  }
+  async function call(path, body) {
+    try {
+      const response = await request(new URL(path, url), {
+        method: body ? 'POST' : 'GET',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        redirect: 'error',
+        signal: AbortSignal.timeout(3000)
+      })
+      if (!response.ok) throw new Error('Analytics request failed')
+      if (response.status !== 204) return await response.json()
+    } catch (cause) {
+      throw Object.assign(new Error('Analytics unavailable', { cause }), { status: 503 })
+    }
+  }
+  return {
+    record: urlId => call('/events', { urlId }),
+    counts: () => call('/counts'),
+    stats: id => call(id ? '/stats/' + encodeURIComponent(id) : '/stats')
+  }
+}

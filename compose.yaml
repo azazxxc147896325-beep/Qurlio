@@ -1,0 +1,106 @@
+name: qurlio
+
+x-backend: &backend
+  build: ./backend
+  networks: [private]
+  init: true
+
+x-service-env: &service-env
+  ANALYTICS_TOKEN_FILE: /app/keys/analytics
+
+x-health: &health
+  interval: 5s
+  timeout: 4s
+  retries: 12
+  start_period: 10s
+
+services:
+  db:
+    image: postgres:16-alpine
+    networks: [private]
+    environment:
+      POSTGRES_USER: qurlio
+      POSTGRES_PASSWORD: qurlio_local
+      POSTGRES_DB: qurlio
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      <<: *health
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "qurlio", "-d", "qurlio"]
+
+  migrate:
+    <<: *backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://qurlio:qurlio_local@db:5432/qurlio
+      DIRECT_URL: postgresql://qurlio:qurlio_local@db:5432/qurlio
+    volumes:
+      - keys:/app/keys
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        if [ ! -s /app/keys/analytics ]; then openssl rand -hex 32 > /app/keys/analytics; fi
+        npm run migrate
+        ./node_modules/.bin/prisma db execute --schema prisma/schema.prisma --file scripts/compose-roles.sql
+
+  analytics-service:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *service-env
+      DATABASE_URL: postgresql://analytics_app:analytics_local@db:5432/qurlio
+      DIRECT_URL: postgresql://analytics_app:analytics_local@db:5432/qurlio
+      PORT: 3001
+    volumes:
+      - keys:/app/keys:ro
+    command: ["node", "src/analytics/server.js"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/healthz').then(r=>process.exit(r.ok?0:1))"]
+
+  url-service:
+    <<: *backend
+    networks: [edge, private]
+    depends_on:
+      analytics-service:
+        condition: service_healthy
+    environment:
+      <<: *service-env
+      DATABASE_URL: postgresql://url_app:url_local@db:5432/qurlio
+      DIRECT_URL: postgresql://url_app:url_local@db:5432/qurlio
+      PORT: 3000
+      PUBLIC_BASE_URL: http://localhost:${QURLIO_PORT:-8080}
+      ANALYTICS_URL: http://analytics-service:3001
+      TRUST_PROXY_HOPS: 1
+    volumes:
+      - keys:/app/keys:ro
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1))"]
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      url-service:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${QURLIO_PORT:-8080}:8080"
+    networks: [default, edge]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+
+networks:
+  edge:
+    internal: true
+  private:
+    internal: true
+volumes:
+  pgdata:
+  keys:

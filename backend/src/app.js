@@ -1,8 +1,9 @@
 import express from 'express'
+import { analyticsStore } from './analytics/store.js'
 import { securityHeaders, perMinute } from './security.js'
 import { createLink, visit } from './links.js'
 
-export function createApp({ db, baseUrl, renderQR, staticDir, proxyHops = 0 }) {
+export function createApp({ db, baseUrl, renderQR, staticDir, proxyHops = 0, analytics = analyticsStore(db) }) {
   const app = express()
   const base = new URL(baseUrl)
   if (!['https:', 'http:'].includes(base.protocol) || base.username || base.password ||
@@ -13,6 +14,10 @@ export function createApp({ db, baseUrl, renderQR, staticDir, proxyHops = 0 }) {
   app.use(securityHeaders)
   if (staticDir) app.use(express.static(staticDir))
   const shorten = link => new URL('/' + link.shortCode, base).href
+  app.get('/healthz', async (req, res) => {
+    await db.url.findFirst({ select: { id: true } })
+    res.sendStatus(200)
+  })
   const readLimit = perMinute(120)
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store')
@@ -29,12 +34,10 @@ export function createApp({ db, baseUrl, renderQR, staticDir, proxyHops = 0 }) {
   })
 
   app.get('/api/urls', async (req, res) => {
-    const links = await db.url.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: { _count: { select: { clicks: true } } }
-    })
-    res.json(links.map(({ _count, ...link }) => ({
-      ...link, shortUrl: shorten(link), clicks: _count.clicks
+    const links = await db.url.findMany({ orderBy: { createdAt: 'desc' } })
+    const counts = links.length ? await analytics.counts() : {}
+    res.json(links.map(link => ({
+      ...link, shortUrl: shorten(link), clicks: counts[link.id] ?? 0
     })))
   })
 
@@ -50,26 +53,20 @@ export function createApp({ db, baseUrl, renderQR, staticDir, proxyHops = 0 }) {
   })
 
   app.get(['/api/urls/stats', '/api/urls/:id/stats'], async (req, res) => {
-    const linkId = res.locals.link?.id ?? null
-    const daily = await db.$queryRaw`
-      SELECT to_char(clicked_at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD') AS day,
-             count(*)::int AS clicks
-      FROM click_events WHERE (${linkId}::uuid IS NULL OR url_id = ${linkId}::uuid)
-      GROUP BY 1 ORDER BY 1`
-    res.json({ total: daily.reduce((n, row) => n + row.clicks, 0), daily })
+    res.json(await analytics.stats(res.locals.link?.id))
   })
 
   app.get('/:code', perMinute(240), async (req, res) => {
     if (req.method !== 'GET') return res.sendStatus(405)
     if (!/^[A-Za-z0-9_-]{8}$/.test(req.params.code)) return res.sendStatus(404)
-    const target = await visit(db, req.params.code)
+    const target = await visit(db, req.params.code, analytics)
     if (!target) return res.sendStatus(404)
     res.set('Cache-Control', 'no-store').redirect(302, target)
   })
 
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error)
-    res.sendStatus([400, 413, 415].includes(error.status) ? error.status : 500)
+    res.sendStatus([400, 413, 415, 503].includes(error.status) ? error.status : 500)
   })
 
   return app

@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { PrismaClient } from '@prisma/client'
 import QRCode from 'qrcode'
+import { analyticsClient, analyticsToken } from './analytics/client.js'
 import { createApp } from './app.js'
 
 if (!process.env.DATABASE_URL || !process.env.PUBLIC_BASE_URL) {
@@ -11,6 +12,9 @@ const app = createApp({
   staticDir: fileURLToPath(new URL('../../frontend/dist/', import.meta.url)),
   proxyHops: Number(process.env.TRUST_PROXY_HOPS ?? 0),
   db: new PrismaClient(),
+  analytics: process.env.ANALYTICS_URL
+    ? analyticsClient(process.env.ANALYTICS_URL, analyticsToken())
+    : undefined,
   baseUrl: process.env.PUBLIC_BASE_URL,
   renderQR: url => QRCode.toBuffer(url)
 })

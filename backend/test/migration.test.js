@@ -22,3 +22,18 @@ test('PostgreSQL migrations preserve link and click constraints', async t => {
   assert.deepEqual(await counts(), [{ clicks: 2 }])
   await assert.rejects(db.query('DELETE FROM urls WHERE id = $1', [link.id]), { code: '23503' })
 })
+
+test('Compose roles can access only their own table after repeated setup', async t => {
+  const db = await migratedDatabase(t)
+  const { readFile } = await import('node:fs/promises')
+  const sql = await readFile(new URL('../scripts/compose-roles.sql', import.meta.url), 'utf8')
+  await db.exec(sql)
+  await db.exec(sql)
+  await db.exec('SET ROLE url_app')
+  const { rows: [link] } = await db.query("INSERT INTO urls(original_url, short_code) VALUES ('https://example.org', 'abc') RETURNING id")
+  await assert.rejects(db.query('SELECT * FROM click_events'), {code:'42501'})
+  await db.exec('RESET ROLE; SET ROLE analytics_app')
+  await db.query('INSERT INTO click_events(url_id) VALUES ($1)', [link.id])
+  assert.equal((await db.query('SELECT * FROM click_events')).rows.length, 1)
+  await assert.rejects(db.query('SELECT * FROM urls'), {code:'42501'})
+})

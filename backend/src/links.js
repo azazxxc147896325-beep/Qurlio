@@ -1,3 +1,4 @@
+import { analyticsStore } from './analytics/store.js'
 import { randomBytes } from 'node:crypto'
 
 export async function createLink(db, originalUrl) {
@@ -17,9 +18,14 @@ export async function createLink(db, originalUrl) {
   }
 }
 
-export async function visit(db, shortCode) {
+export async function visit(db, shortCode, analytics = analyticsStore(db)) {
   const link = await db.url.findUnique({ where: { shortCode } })
   if (!link) return null
-  await db.clickEvent.create({ data: { urlId: link.id } })
+  try {
+    await analytics.record(link.id)
+  } catch (error) {
+    if (error.status !== 503) throw error
+    console.warn('Analytics unavailable, redirecting without a confirmed click')
+  }
   return link.originalUrl
 }
