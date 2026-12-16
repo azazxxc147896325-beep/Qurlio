@@ -14,6 +14,10 @@ cp -n .env.example .env
 
 ตั้งค่า DATABASE_URL สำหรับ API, DIRECT_URL สำหรับ migration และ PUBLIC_BASE_URL เป็น URL ของ API ในไฟล์ .env ก่อนรันคำสั่งต่อไปนี้
 
+สำหรับ Supabase ให้ใช้ PostgreSQL connection string จากหน้า Connect ของโปรเจกต์ทั้งสองค่า โดยใช้การเชื่อมต่อแบบ Direct หรือ Session สำหรับ migration เก็บรหัสผ่านไว้ใน .env เท่านั้น คีย์ของ Supabase API ใช้แทน connection string ไม่ได้
+
+Migration เปิด Row Level Security บนทั้งสองตารางโดยไม่มี policy สำหรับผู้ใช้ทั่วไป ให้ API เชื่อมต่อด้วย role เจ้าของตารางและเก็บข้อมูลเชื่อมต่อไว้ฝั่ง server
+
 ```sh
 npm run generate
 npm run migrate

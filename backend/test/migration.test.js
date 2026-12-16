@@ -1,15 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile, readdir } from 'node:fs/promises'
-import { PGlite } from '@electric-sql/pglite'
+import { migratedDatabase } from '../test-support/database.js'
 
 test('PostgreSQL migrations preserve link and click constraints', async t => {
-  const db = new PGlite()
-  t.after(() => db.close())
-  const dir = new URL('../prisma/migrations/', import.meta.url)
-  for (const name of (await readdir(dir)).sort().filter(name => /^\d/.test(name))) {
-    await db.exec(await readFile(new URL(name + '/migration.sql', dir), 'utf8'))
-  }
+  const db = await migratedDatabase(t)
+  const policies = await db.query("SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('urls', 'click_events')")
+  assert.equal(policies.rows.length, 2)
+  assert.ok(policies.rows.every(row => row.rowsecurity))
   const insert = "INSERT INTO urls(original_url, short_code) VALUES ('https://example.org', 'abc') RETURNING id"
   const { rows: [link] } = await db.query(insert)
   assert.ok(link.id)

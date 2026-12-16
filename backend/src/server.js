@@ -1,59 +1,14 @@
-import express from 'express'
 import { PrismaClient } from '@prisma/client'
 import QRCode from 'qrcode'
-import { createLink, visit } from './links.js'
+import { createApp } from './app.js'
 
-const db = new PrismaClient()
-const app = express()
-const base = new URL(process.env.PUBLIC_BASE_URL)
-const shorten = link => new URL('/' + link.shortCode, base).href
-app.use(express.json({ limit: '16kb' }))
+if (!process.env.DATABASE_URL || !process.env.PUBLIC_BASE_URL) {
+  throw new Error('Set DATABASE_URL and PUBLIC_BASE_URL in backend/.env before starting the API')
+}
 
-app.post('/api/urls', async (req, res) => {
-  const link = await createLink(db, req.body?.originalUrl)
-  if (!link) return res.sendStatus(400)
-  res.status(201).json({ ...link, shortUrl: shorten(link) })
+const app = createApp({
+  db: new PrismaClient(),
+  baseUrl: process.env.PUBLIC_BASE_URL,
+  renderQR: url => QRCode.toBuffer(url)
 })
-
-app.get('/api/urls', async (req, res) => {
-  const links = await db.url.findMany({
-    orderBy: { createdAt: 'desc' },
-    include: { _count: { select: { clicks: true } } }
-  })
-  res.json(links.map(({ _count, ...link }) => ({
-    ...link, shortUrl: shorten(link), clicks: _count.clicks
-  })))
-})
-
-app.param('id', async (req, res, next, id) => {
-  if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return res.sendStatus(400)
-  res.locals.link = await db.url.findUnique({ where: { id } })
-  if (!res.locals.link) return res.sendStatus(404)
-  next()
-})
-
-app.get('/api/urls/:id/qr', async (req, res) => {
-  res.type('png').send(await QRCode.toBuffer(shorten(res.locals.link)))
-})
-
-app.get('/api/urls/:id/stats', async (req, res) => {
-  const daily = await db.$queryRaw`
-    SELECT to_char(clicked_at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD') AS day,
-           count(*)::int AS clicks
-    FROM click_events WHERE url_id = ${res.locals.link.id}::uuid
-    GROUP BY 1 ORDER BY 1`
-  res.json({ total: daily.reduce((n, row) => n + row.clicks, 0), daily })
-})
-
-app.get('/:code', async (req, res) => {
-  const target = await visit(db, req.params.code)
-  if (!target) return res.sendStatus(404)
-  res.set('Cache-Control', 'no-store').redirect(302, target)
-})
-
-app.use((error, req, res, next) => {
-  if (res.headersSent) return next(error)
-  res.sendStatus(error.status === 400 || error.status === 413 ? error.status : 500)
-})
-
 app.listen(Number(process.env.PORT || 3000))
