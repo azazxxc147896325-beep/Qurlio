@@ -33,3 +33,9 @@ test('one click per visit', async () => {
   assert.equal(await visit(db, 'code'), 'https://example.org/')
   assert.deepEqual(clicks, [{ urlId: 'a' }])
 })
+
+test('reject malformed and oversize destinations', async () => {
+  for (const input of ['https:///example.org', 'https://example.org/\n', 'https://example.org\\path', 'https://example.org/' + 'x'.repeat(4096), 'https://example.org/' + 'ก'.repeat(500)]) {
+    assert.equal(await createLink({}, input), null)
+  }
+})

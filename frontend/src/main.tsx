@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowRight, ChartNoAxesColumn, Link2, QrCode, RefreshCw, Search } from 'lucide-react'
-import { api, type Link } from './api'
+import { api, ApiError, type Link } from './api'
 import { CopyButton, Details } from './Details'
 import { Overview } from './Overview'
 import './style.css'
@@ -45,7 +45,7 @@ function App() {
       select({link, created: true})
       refresh()
     } catch (err) {
-      setError(err instanceof Error && err.message.startsWith('กรุณา') ? err.message : 'สร้างลิงก์ไม่สำเร็จ กรุณาลองอีกครั้ง')
+      setError(err instanceof ApiError ? err.message : 'สร้างลิงก์ไม่สำเร็จ กรุณาลองอีกครั้ง')
     } finally { setBusy(false) }
   }
   const visible = links.filter(l => [l.shortUrl,l.originalUrl].some(u => u.toLowerCase().includes(query.trim().toLowerCase())))
@@ -66,10 +66,11 @@ function App() {
         <p className="mt-2 text-blue-100">สร้าง QR Code และติดตามยอดคลิกในที่เดียว</p>
         <form onSubmit={create} className="mt-5 flex max-w-2xl flex-col gap-2 rounded-2xl bg-white p-2 text-slate-800 shadow-lg sm:flex-row">
           <label className="flex min-w-0 grow items-center gap-3 pl-3 text-slate-500">
-            <Link2/><input name="url" type="url" required pattern="https?://.+" title="ใช้ http:// หรือ https://" placeholder="วาง URL ที่ต้องการย่อ" aria-label="URL ที่ต้องการย่อ" className="h-12 min-w-0 grow text-slate-900" readOnly={busy}/>
+            <Link2/><input name="url" type="url" required maxLength={4096} aria-describedby="privacy-note" pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" title="ใช้ http:// หรือ https://" placeholder="วาง URL ที่ต้องการย่อ" aria-label="URL ที่ต้องการย่อ" className="h-12 min-w-0 grow text-slate-900" readOnly={busy}/>
           </label>
           <button className="action" disabled={busy}>{busy ? 'กำลังสร้าง…' : 'ย่อลิงก์'}<ArrowRight/></button>
         </form>
+        <p id="privacy-note" className="mt-3 max-w-2xl text-sm text-white">ทุกคนดูประวัติลิงก์ได้ โปรดอย่าใส่ลิงก์ส่วนตัวหรือลิงก์ที่มีรหัสเข้าถึง</p>
         {error && <p role="alert" className="mt-3">{error}</p>}
       </section>
       <Overview links={links} ready={state==='ready'}/>

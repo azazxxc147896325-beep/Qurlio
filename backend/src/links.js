@@ -2,8 +2,11 @@ import { randomBytes } from 'node:crypto'
 
 export async function createLink(db, originalUrl) {
   if (typeof originalUrl !== 'string' || !/^https?:\/\//i.test(originalUrl)) return null
+  if (originalUrl.length > 4096 || /[\u0000-\u001f\u007f\\]/.test(originalUrl)) return null
+  const authority = originalUrl.slice(originalUrl.indexOf('://') + 3).split(/[/?#]/, 1)[0]
+  if (!authority || authority.includes('@')) return null
   const url = URL.parse(originalUrl)
-  if (!url || url.username || url.password) return null
+  if (!url || url.username || url.password || url.href.length > 4096) return null
   for (let attempt = 1; attempt <= 5; attempt++) {
     const shortCode = randomBytes(6).toString('base64url')
     try {
