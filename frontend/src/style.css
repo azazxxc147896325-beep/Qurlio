@@ -2,16 +2,20 @@
 body { background:#f6f8fc; color:#162644; font-family:system-ui,"Thonburi",sans-serif }
 .wrap { width:min(1080px,92%); margin:auto }
 h2 { font-size:1.25rem; font-weight:700 }
-header span:has(b) { display:flex; align-items:center; gap:.4rem }
-header b { color:#132240; font-size:1.1rem }
-header span:has(b) svg { width:18px; color:#245ad6 }
+.panel { @apply rounded-2xl border border-slate-200 bg-white shadow-sm }
+.trend-title { font-size:1rem }
+.history-row { grid-template-columns:minmax(0,1fr) 8rem 7rem 5.25rem; align-items:center; gap:.75rem; padding:1rem }
+@media(min-width:768px){
+  .history-row { padding:1rem 1.5rem }
+  div.history-row { padding-block:.7rem }
+}
 button { cursor:pointer }
 button:disabled { cursor:wait; opacity:.65 }
 :focus-visible { outline:3px solid #f59e0b; outline-offset:2px }
 .action { @apply flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 font-semibold text-white hover:bg-blue-700 }
 .icon { @apply grid size-10 place-items-center rounded-xl text-slate-600 hover:bg-blue-50 hover:text-blue-700 }
 .icon svg,.action svg { width:19px }
-.hero { padding:clamp(1.3rem,4vw,3rem); border-radius:24px; color:white; background:linear-gradient(110deg,#143ba8,#2056dc 65%,#3172ff) }
+.hero { padding:clamp(1.3rem,3vw,2.25rem); border-radius:24px; color:white; background:linear-gradient(110deg,#143ba8,#2056dc 65%,#3172ff) }
 @media(min-width:1024px){
-  .hero { background:url('./flight.svg') right center / 28% auto no-repeat,linear-gradient(110deg,#143ba8,#2056dc 65%,#3172ff) }
+  .hero { background:url('./flight.svg') right center / 26% auto no-repeat,linear-gradient(110deg,#143ba8,#2056dc 65%,#3172ff) }
 }

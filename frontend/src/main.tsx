@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowRight, ChartNoAxesColumn, Link2, MousePointerClick, QrCode, RefreshCw, Search } from 'lucide-react'
+import { ArrowRight, ChartNoAxesColumn, Link2, QrCode, RefreshCw, Search } from 'lucide-react'
 import { api, type Link } from './api'
 import { CopyButton, Details } from './Details'
+import { Overview } from './Overview'
 import './style.css'
 
 const date = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeZone: 'Asia/Bangkok' })
@@ -48,24 +49,22 @@ function App() {
     } finally { setBusy(false) }
   }
   const visible = links.filter(l => [l.shortUrl,l.originalUrl].some(u => u.toLowerCase().includes(query.trim().toLowerCase())))
-  const count = (n: number) => state !== 'ready' && !links.length ? '–' : n.toLocaleString()
   return <>
     <header className="border-b border-slate-200 bg-white">
       <div className="wrap flex min-h-18 flex-wrap items-center justify-between gap-3 py-3">
         <div className="flex items-center gap-2 text-2xl font-bold tracking-tight">
           <span className="grid size-9 -rotate-12 place-items-center rounded-xl bg-blue-600 text-white"><Link2 size={26} strokeWidth={2.6}/></span>Qurlio
         </div>
-        <div className="flex gap-4 text-sm text-slate-600 sm:gap-7">
-          <span><Link2/> <b>{count(links.length)}</b> ลิงก์</span>
-          <span><MousePointerClick/> <b>{count(links.reduce((n,l) => n+l.clicks,0))}</b> คลิก</span>
-        </div>
+        <button className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700 hover:bg-blue-50" onClick={refresh} disabled={state==='loading'}>
+          <RefreshCw size={16} className={state==='loading' ? 'motion-safe:animate-spin' : ''}/> รีเฟรชข้อมูล
+        </button>
       </div>
     </header>
-    <main className="wrap py-6 sm:py-10">
+    <main className="wrap py-6 sm:py-7">
       <section className="hero">
         <h1 className="text-3xl font-bold sm:text-4xl">ย่อลิงก์ให้แชร์ง่าย</h1>
         <p className="mt-2 text-blue-100">สร้าง QR Code และติดตามยอดคลิกในที่เดียว</p>
-        <form onSubmit={create} className="mt-6 flex max-w-2xl flex-col gap-2 rounded-2xl bg-white p-2 text-slate-800 shadow-lg sm:flex-row">
+        <form onSubmit={create} className="mt-5 flex max-w-2xl flex-col gap-2 rounded-2xl bg-white p-2 text-slate-800 shadow-lg sm:flex-row">
           <label className="flex min-w-0 grow items-center gap-3 pl-3 text-slate-500">
             <Link2/><input name="url" type="url" required pattern="https?://.+" title="ใช้ http:// หรือ https://" placeholder="วาง URL ที่ต้องการย่อ" aria-label="URL ที่ต้องการย่อ" className="h-12 min-w-0 grow text-slate-900" readOnly={busy}/>
           </label>
@@ -73,15 +72,18 @@ function App() {
         </form>
         {error && <p role="alert" className="mt-3">{error}</p>}
       </section>
-      <section className="mt-9">
+      <Overview links={links} ready={state==='ready'}/>
+      <section className="mt-7">
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <h2>ประวัติลิงก์</h2>
-          <button className="icon" aria-label="โหลดประวัติใหม่" onClick={refresh} disabled={state==='loading'}><RefreshCw className={state==='loading' ? 'motion-safe:animate-spin' : ''}/></button>
           <label className="flex w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-500 sm:ml-auto sm:w-64">
-            <Search size={17}/><input type="search" aria-label="ค้นหาลิงก์" placeholder="ค้นหาลิงก์" value={query} onChange={e=>setQuery(e.target.value)} className="min-w-0 grow text-slate-900"/>
+            <Search size={17}/><input name="search" type="search" aria-label="ค้นหาลิงก์" placeholder="ค้นหาลิงก์" value={query} onChange={e=>setQuery(e.target.value)} className="min-w-0 grow text-slate-900"/>
           </label>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="panel">
+          {!!visible.length && <div className="history-row hidden rounded-t-2xl border-b border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 md:grid">
+            <span>ลิงก์สั้นและปลายทาง</span><span>วันที่สร้าง</span><span>ยอดคลิก</span><span className="text-center">จัดการ</span>
+          </div>}
           {state === 'failed' && <p role="alert" className="p-5 text-center text-red-800">โหลดประวัติไม่สำเร็จ <button className="underline" onClick={refresh}>ลองอีกครั้ง</button></p>}
           {!visible.length && state !== 'failed' && <div role="status" className="px-4 py-14 text-center">
             <div className="mx-auto mb-4 grid size-14 place-items-center rounded-2xl bg-blue-50 text-blue-600"><Link2 size={30}/></div>
@@ -90,13 +92,13 @@ function App() {
           </div>}
           {visible.map(link => {
             const open = () => select({link, created:false})
-            return <article key={link.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-slate-100 p-4 last:border-0 sm:px-6">
-              <div className="min-w-0 grow basis-full sm:basis-0">
+            return <article key={link.id} className="history-row flex flex-wrap border-b border-slate-100 last:border-0 md:grid">
+              <div className="min-w-0 grow basis-full">
                 <a href={link.shortUrl} target="_blank" rel="noopener noreferrer" className="block truncate font-semibold text-blue-700 hover:underline">{link.shortUrl}</a>
-                <p className="truncate text-sm text-slate-600" title={link.originalUrl}>{link.originalUrl}</p>
+                <p className="mt-1 truncate text-sm text-slate-600" title={link.originalUrl}>{link.originalUrl}</p>
               </div>
-              <time className="text-xs text-slate-500" dateTime={link.createdAt}>{date.format(new Date(link.createdAt))}</time>
-              <button className="flex items-center gap-1 font-semibold text-blue-700" onClick={open}><ChartNoAxesColumn size={18}/>{link.clicks} คลิก</button>
+              <time className="text-sm text-slate-600" dateTime={link.createdAt}>{date.format(new Date(link.createdAt))}</time>
+              <button className="flex w-fit items-center gap-1 rounded-lg bg-blue-50 px-2 py-1 text-sm font-semibold text-blue-700 hover:bg-blue-100" onClick={open}><ChartNoAxesColumn size={18}/>{link.clicks} คลิก</button>
               <div className="ml-auto flex gap-1"><CopyButton url={link.shortUrl}/><button className="icon" title="QR และสถิติ" aria-label={'QR และสถิติ ' + link.shortUrl} onClick={open}><QrCode/></button></div>
             </article>
           })}
