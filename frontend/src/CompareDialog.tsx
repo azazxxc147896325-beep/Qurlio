@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ChartNoAxesCombined, Check, ChevronLeft, ChevronRight, Clock3, Search, X } from 'lucide-react'
+import { ChartNoAxesCombined, Check, ChevronLeft, ChevronRight, Clock3, Pencil, Search, X } from 'lucide-react'
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, titleOf, type Link } from './api'
 import { channels, chartData, colors, totals, type Filter, type Report, type Source } from './comparison'
@@ -183,10 +183,20 @@ export default function CompareDialog({initial,period,revision,close}:{initial?:
   useEffect(()=>{if (ref.current) ref.current.scrollTop=0},[show])
   return <dialog ref={ref} aria-labelledby="compare-title" onClose={close}
     className="m-auto max-h-[92dvh] w-[min(94vw,840px)] rounded-3xl bg-white px-4 pb-5 text-sm text-slate-900 backdrop:bg-slate-950/45 sm:px-7 sm:pb-7">
-    <header className="sticky top-0 z-10 mb-4 flex items-center gap-2 border-b border-slate-100 bg-white py-3">
-      {show?<button className="auth-link flex items-center gap-1" onClick={()=>setShow(false)}><ArrowLeft size={17}/>แก้ไข</button>:<ChartNoAxesCombined className="text-blue-600"/>}
-      <h2 id="compare-title" className="text-base sm:text-xl">เปรียบเทียบยอดเข้าชม{show?' ('+links.length+')':''}</h2>
-      <button className="icon ml-auto" aria-label="ปิดการเปรียบเทียบ" onClick={()=>ref.current?.close()}><X/></button>
+    <header className="sticky top-0 z-10 mb-4 flex flex-wrap items-center gap-2 border-b border-slate-100 bg-white py-3 sm:gap-3 sm:py-4">
+      <span className="grid size-9 place-items-center rounded-xl bg-blue-50 text-blue-600 sm:size-10">
+        <ChartNoAxesCombined size={21} aria-hidden="true"/>
+      </span>
+      <h2 id="compare-title" className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+        {show && links.length===1?'สถิติการเข้าชม':'เปรียบเทียบยอดเข้าชม'}
+        {show && <span className="hidden rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-700 sm:inline">{links.length} ลิงก์</span>}
+      </h2>
+      {show && <div className="order-last flex w-full items-center justify-between gap-2 sm:order-none sm:w-auto">
+        <span className="text-slate-600 sm:hidden">เลือกไว้ {links.length} ลิงก์</span>
+        <button className="flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+          onClick={()=>setShow(false)}><Pencil size={16} aria-hidden="true"/>แก้ไขรายการ</button>
+      </div>}
+      <button className="icon" aria-label="ปิดการเปรียบเทียบ" onClick={()=>ref.current?.close()}><X/></button>
     </header>
     {show?<Results links={links} days={days} setDays={setDays} revision={revision}/>
       :<SelectLinks links={links} change={change} revision={revision} show={()=>setShow(true)}/>}

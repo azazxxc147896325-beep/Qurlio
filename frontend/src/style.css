@@ -61,7 +61,7 @@ select.field {
 .account-row svg { @apply size-4 }
 
 .compare-tab { @apply min-h-9 rounded-lg px-3 font-medium text-slate-600 aria-pressed:bg-white aria-pressed:text-blue-700 aria-pressed:shadow-sm }
-#compare-title { overflow-wrap:anywhere }
+@media (width < 40rem) { #compare-title { font-size:1rem; line-height:1.5 } }
 dialog button:disabled { cursor:default }
 .account-toast { bottom:calc(1.25rem + env(safe-area-inset-bottom, 0px)) }
 @media (prefers-reduced-motion:no-preference) {
