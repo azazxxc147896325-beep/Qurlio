@@ -2,6 +2,12 @@
   "name": "qurlio-api",
   "private": true,
   "type": "module",
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.0",
+      "effect": "3.22.6"
+    }
+  },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
     "start:analytics": "node --env-file-if-exists=.env src/analytics/server.js",
