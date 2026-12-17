@@ -31,3 +31,14 @@ assert.equal((await (await check(path + '/stats')).json()).total, 1)
 const history = await (await check('/api/urls')).json()
 assert.equal(history.find(link => link.id === id)?.clicks, 1)
 console.log('Dashboard, create, QR, redirect, stats and history passed:', shortUrl)
+const scan=await check('/qr/'+shortCode,302)
+assert.equal(scan.headers.get('location'),originalUrl)
+const comparison=await (await check('/api/urls/compare?ids='+id+'&days=7')).json()
+for (const mode of ['hourly','daily']) {
+  const rows=comparison.items[0][mode]
+  for (const source of ['link','qr']) assert.equal(rows.reduce((n,x)=>n+x[source],0),1)
+}
+const times=await (await check(path+'/times?days=7&source=qr')).json()
+assert.equal(times.items.length,1)
+assert.equal(times.items[0].source,'qr')
+console.log('Link/QR comparison and filtered visit times passed')

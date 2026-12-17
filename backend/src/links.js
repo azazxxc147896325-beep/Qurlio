@@ -26,11 +26,11 @@ export async function createLink(db, originalUrl, name, owner) {
   }
 }
 
-export async function visit(db, shortCode, analytics = analyticsStore(db)) {
+export async function visit(db, shortCode, analytics = analyticsStore(db), source = 'link') {
   const link = await db.url.findUnique({ where: { shortCode } })
   if (!link) return null
   try {
-    await analytics.record(link.id)
+    await analytics.record(link.id, source)
   } catch (error) {
     if (error.status !== 503) throw error
     console.warn('Analytics unavailable, redirecting without a confirmed click')

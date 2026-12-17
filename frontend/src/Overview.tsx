@@ -1,8 +1,10 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link2, MousePointerClick } from 'lucide-react'
+import { ChartNoAxesCombined } from 'lucide-react'
 import { LinkPicker, type Selection } from './LinkPicker'
 import { api, type Stats } from './api'
 
+const CompareDialog = lazy(() => import('./CompareDialog'))
 const ClickChart = lazy(() => import('./ClickChart'))
 
 function Trend({ revision, id, days }: {revision: number, id?: string, days: number}) {
@@ -24,6 +26,7 @@ function Trend({ revision, id, days }: {revision: number, id?: string, days: num
 
 export function Overview({summary,selected,choose,revision,edits}: Selection & {edits:number,summary?:{linkCount:number, clickCount:number}}) {
   const [days, setDays] = useState(7)
+  const [compare,setCompare] = useState(false)
   const counts = [
     {label:'ลิงก์ทั้งหมด', icon:Link2, value:summary?.linkCount, color:'bg-blue-50 text-blue-700'},
     {label:'คลิกรวมทุกลิงก์', icon:MousePointerClick, value:summary?.clickCount, color:'bg-teal-50 text-teal-700'}
@@ -37,6 +40,8 @@ export function Overview({summary,selected,choose,revision,edits}: Selection & {
     <div className="col-span-2 flex min-h-44 min-w-0 flex-col border-t border-slate-200 p-4 sm:px-6 lg:col-start-2 lg:col-span-1 lg:row-start-1 lg:row-span-2 lg:border-t-0 lg:border-l">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="trend-title">แนวโน้มยอดคลิก</h2>
+        <button className="flex min-h-10 items-center gap-1.5 rounded-xl bg-blue-50 px-3 text-sm font-semibold text-blue-700 hover:bg-blue-100"
+          aria-haspopup="dialog" onClick={()=>setCompare(true)}><ChartNoAxesCombined size={17}/>เปรียบเทียบลิงก์</button>
         <LinkPicker selected={selected} choose={choose} revision={revision+edits}/>
         <div role="group" aria-label="ระยะเวลาย้อนหลัง" className="flex gap-1 rounded-xl bg-slate-100 p-1">
           {[7,30,90].map(n => <button key={n} aria-pressed={days===n} onClick={()=>setDays(n)}
@@ -50,5 +55,8 @@ export function Overview({summary,selected,choose,revision,edits}: Selection & {
       {summary?.linkCount===0 ? <p className="my-auto text-sm text-slate-600">สร้างลิงก์แรกเพื่อดูแนวโน้มยอดคลิก</p>
         : <Trend key={selected?.id ?? 'all'} revision={revision} id={selected?.id} days={days}/>}
     </div>
+    {compare && <Suspense fallback={<p role="status">กำลังเปิดหน้าเปรียบเทียบ…</p>}>
+      <CompareDialog initial={selected} period={days} revision={revision+edits} close={()=>setCompare(false)}/>
+    </Suspense>}
   </section>
 }

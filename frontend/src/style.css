@@ -41,3 +41,7 @@ button:disabled { cursor:wait; opacity:.65 }
 .auth-link { @apply font-medium text-blue-700 hover:underline disabled:cursor-default }
 .account-row { @apply flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-blue-50 }
 .account-row svg { @apply size-4 }
+
+.compare-tab { @apply min-h-9 rounded-lg px-3 font-medium text-slate-600 aria-pressed:bg-white aria-pressed:text-blue-700 aria-pressed:shadow-sm }
+#compare-title { overflow-wrap:anywhere }
+dialog button:disabled { cursor:default }

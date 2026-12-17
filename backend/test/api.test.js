@@ -54,7 +54,7 @@ async function fixture(t, mode) {
       findMany: async ({where}) => rows('SELECT ' + fields + ' FROM urls WHERE guest_id=$1',where.guestId)
     },
     clickEvent: {
-      create: ({ data }) => rows('INSERT INTO click_events(url_id) VALUES ($1)', data.urlId),
+      create: ({ data }) => rows('INSERT INTO click_events(url_id,source) VALUES ($1,$2)', data.urlId, data.source),
       groupBy: () => rows(`SELECT url_id AS "urlId", json_build_object('_all', count(*)) AS "_count"
         FROM click_events GROUP BY url_id`)
     },
@@ -82,7 +82,7 @@ async function checkLifecycle(t, mode) {
   const { id, shortUrl, shortCode } = JSON.parse(created.data)
   assert.equal(shortUrl, 'https://short.example/' + shortCode)
   const qr = await send(server, api + '/' + id + '/qr')
-  assert.deepEqual(qr.data, await QRCode.toBuffer(shortUrl))
+  assert.deepEqual(qr.data, await QRCode.toBuffer('https://short.example/qr/'+shortCode))
   assert.equal(qr.headers['content-type'], 'image/png')
   const history = async () => JSON.parse((await send(server, api)).data)[0]
   assert.deepEqual(await history(), JSON.parse(created.data))
@@ -261,3 +261,43 @@ test('guest sessions isolate links, scoped metrics and edits while redirects and
   const page = JSON.parse((await send(server,path+'?size=10',undefined,{Cookie:cookie})).data)
   assert.deepEqual([page.total,page.linkCount,page.clickCount],[1,1,1])
 })
+
+for (const mode of ['standalone','split']) {
+  test(mode+' comparison separates QR, links and legacy events and enforces scope', async t=>{
+    const {server,rows}=await fixture(t,mode)
+    const api='/api/urls'
+    const links=[]
+    for (let i=0;i<6;i++) links.push(JSON.parse((await send(server,api,{originalUrl:'https://example.org/'+i})).data))
+    const ids=links.map(x=>x.id)
+    const url=(list,days=7)=>api+'/compare?days='+days+'&ids='+list.join(',')
+    const path=api+'/'+ids[0]+'/times?days=7'
+    for (const bad of [url(ids),url([]),url(['oops']),url([ids[0],ids[0]]),url([ids[0]],8),path+'&source=fake',path+'&before=invalid']) {
+      assert.equal((await send(server,bad)).status,400)
+    }
+    const other={Cookie:'other=1'}
+    for (const route of [url(ids.slice(0,2)),path]) assert.equal((await send(server,route,undefined,other)).status,404)
+    const code=links[0].shortCode
+    assert.equal((await send(server,'/'+code+'?source=qr')).status,302)
+    assert.equal((await send(server,'/qr/'+code)).headers.location,links[0].originalUrl)
+    await rows("INSERT INTO click_events(url_id,clicked_at) VALUES ($1,now()-interval '8 days'),($1,now())",ids[0])
+    const result=await send(server,url(ids.slice(0,5)))
+    assert.equal(result.status,200)
+    const {items}=JSON.parse(result.data)
+    assert.deepEqual(items.map(x=>x.id),ids.slice(0,5))
+    assert.deepEqual(items[1].hourly,[])
+    for (const key of ['hourly','daily']) {
+      for (const source of ['qr','link','unknown']) assert.equal(items[0][key].reduce((n,v)=>n+v[source],0),1)
+    }
+    assert.equal(JSON.parse((await send(server,path+'&source=qr')).data).items.length,1)
+    await rows("INSERT INTO click_events(url_id,clicked_at,source) SELECT $1,now()-interval '1 minute','link' FROM generate_series(1,23)",ids[0])
+    const first=JSON.parse((await send(server,path)).data)
+    assert.equal(first.items.length,20)
+    const second=JSON.parse((await send(server,path+'&before='+first.next)).data)
+    assert.equal(second.items.length,6)
+    assert.equal(second.next,null)
+    await rows("UPDATE click_events SET clicked_at=(date_trunc('day',now() AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok') - interval '1 second'")
+    const prior=JSON.parse((await send(server,url([ids[0]]))).data).items[0]
+    assert.equal(prior.daily[0].index,5)
+    assert.equal(prior.hourly[0].index,23)
+  })
+}

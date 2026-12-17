@@ -39,3 +39,12 @@ test('Compose roles can access only their own table after repeated setup', async
   assert.equal((await db.query('SELECT * FROM click_events')).rows.length, 1)
   await assert.rejects(db.query('SELECT * FROM urls'), {code:'42501'})
 })
+
+test('old events remain unknown after source migration',async t=>{
+  const db=await migratedDatabase(t,'202612170005_click_source')
+  await db.exec("INSERT INTO urls(original_url,short_code) VALUES ('https://example.org','previous'); INSERT INTO click_events(url_id) SELECT id FROM urls")
+  const {applyMigrations}=await import('../test-support/database.js')
+  await applyMigrations(db,undefined,'202612170005_click_source')
+  assert.equal((await db.query('SELECT source FROM click_events')).rows[0].source,'unknown')
+  await assert.rejects(db.exec("UPDATE click_events SET source='other'"),{code:'23514'})
+})

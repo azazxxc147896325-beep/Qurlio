@@ -1,3 +1,4 @@
+import { parseComparison } from './comparison.js'
 import express from 'express'
 import { timingSafeEqual } from 'node:crypto'
 import { analyticsStore } from './store.js'
@@ -23,7 +24,9 @@ export function createAnalyticsApp({ db, token }) {
   app.post('/events', express.json({ limit: '1kb' }), async (req, res) => {
     const id = req.body?.urlId
     if (typeof id !== 'string' || !uuid.test(id)) return res.sendStatus(400)
-    await store.record(id)
+    const source = req.body.source ?? 'link'
+    if (!['link','qr'].includes(source)) return res.sendStatus(400)
+    await store.record(id,source)
     res.sendStatus(204)
   })
   app.use((req,res,next) => {
@@ -31,6 +34,12 @@ export function createAnalyticsApp({ db, token }) {
     if (extra !== undefined || !['user','guest'].includes(kind) || !uuid.test(id)) return res.sendStatus(400)
     res.locals.owner = kind === 'user' ? {userId:id} : {guestId:id}
     next()
+  })
+  app.post(['/compare','/times'], express.json({limit:'1kb'}), async (req,res) => {
+    const times = req.path === '/times'
+    const query = parseComparison(req.body ?? {}, times)
+    if (!query) return res.sendStatus(400)
+    res.json(await store[times ? 'times' : 'compare'](query,res.locals.owner))
   })
   app.get('/counts', async (req, res) => res.json(await store.counts(res.locals.owner)))
   app.get(['/stats', '/stats/:id'], async (req, res) => {

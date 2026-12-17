@@ -38,6 +38,7 @@ model AuthSession {
 model ClickEvent {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   urlId     String   @map("url_id") @db.Uuid
+  source    String   @default("unknown")
   clickedAt DateTime @default(now()) @map("clicked_at") @db.Timestamptz(6)
   url       Url      @relation(fields: [urlId], references: [id], onDelete: Restrict)
 

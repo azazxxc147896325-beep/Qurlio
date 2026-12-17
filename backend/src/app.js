@@ -1,3 +1,4 @@
+import { parseComparison } from './analytics/comparison.js'
 import { uuid } from './supabase.js'
 import { authRouter } from './auth.js'
 import { sessions } from './sessions.js'
@@ -26,7 +27,7 @@ export function createApp({ db, baseUrl, renderQR, staticDir, provider, sessionS
     if (!uuid.test(req.params.id)) return res.sendStatus(400)
     const link = await db.url.findUnique({where:{id:req.params.id},select:{shortCode:true}})
     if (!link) return res.sendStatus(404)
-    res.type('png').send(await renderQR(shorten(link)))
+    res.type('png').send(await renderQR(new URL('/qr/' + link.shortCode,base).href))
   })
   const readLimit = perMinute(120)
   app.use('/api', (req, res, next) => {
@@ -87,13 +88,31 @@ export function createApp({ db, baseUrl, renderQR, staticDir, provider, sessionS
     res.json(await analytics.stats(res.locals.link?.id,res.locals.owner))
   })
 
-  app.get('/:code', perMinute(240), async (req, res) => {
+  app.get('/api/urls/compare', perMinute(45), async (req,res) => {
+    const query = parseComparison(req.query)
+    if (!query) return res.sendStatus(400)
+    const result = await analytics.compare(query,res.locals.owner)
+    if (!result) return res.sendStatus(404)
+    res.json(result)
+  })
+
+  app.get('/api/urls/:ownedId/times', async (req,res) => {
+    const {days,before,source} = req.query
+    const query = parseComparison({ids:req.params.ownedId,days,before,source},true)
+    if (!query) return res.sendStatus(400)
+    res.json(await analytics.times(query,res.locals.owner))
+  })
+
+  const limitRedirect = perMinute(240)
+  const redirect = source => async (req, res) => {
     if (req.method !== 'GET') return res.sendStatus(405)
     if (!/^[A-Za-z0-9_-]{8}$/.test(req.params.code)) return res.sendStatus(404)
-    const target = await visit(db, req.params.code, analytics)
+    const target = await visit(db, req.params.code, analytics, source)
     if (!target) return res.sendStatus(404)
     res.set('Cache-Control', 'no-store').redirect(302, target)
-  })
+  }
+  app.get('/qr/:code',limitRedirect,redirect('qr'))
+  app.get('/:code',limitRedirect,redirect('link'))
 
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error)

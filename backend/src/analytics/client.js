@@ -1,5 +1,10 @@
 import { readFileSync } from 'node:fs'
 
+function reportBody({links,days,source,time,event}) {
+  return {ids:links.join(','),days:String(days),source:source ?? undefined,
+    before:time ? time+'_'+event : undefined}
+}
+
 export function analyticsToken() {
   const file = process.env.ANALYTICS_TOKEN_FILE
   return file ? readFileSync(file, 'utf8').trim() : process.env.ANALYTICS_TOKEN
@@ -27,7 +32,9 @@ export function analyticsClient(base, token, request = fetch) {
     }
   }
   return {
-    record: urlId => call('/events', { urlId }),
+    record: (urlId,source) => call('/events', {urlId,source}),
+    compare: (query,owner) => call('/compare',reportBody(query),owner),
+    times: (query,owner) => call('/times',reportBody(query),owner),
     counts: owner => call('/counts', undefined, owner),
     stats: (id, owner) => call(id ? '/stats/' + encodeURIComponent(id) : '/stats', undefined, owner)
   }

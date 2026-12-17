@@ -1,7 +1,11 @@
+import { comparison, visitTimes } from './comparison.js'
+
 export function analyticsStore(db) {
   return {
-    async record(urlId) {
-      await db.clickEvent.create({ data: { urlId } })
+    compare: (query,owner) => comparison(db,owner,query),
+    times: (query,owner) => visitTimes(db,owner,query),
+    async record(urlId, source = 'link') {
+      await db.clickEvent.create({ data: { urlId, source } })
     },
     async counts(owner) {
       const rows = await db.$queryRaw`

@@ -31,7 +31,7 @@ test('one click per visit', async () => {
     clickEvent: { create: ({ data }) => clicks.push(data) }
   }
   assert.equal(await visit(db, 'code'), 'https://example.org/')
-  assert.deepEqual(clicks, [{ urlId: 'a' }])
+  assert.deepEqual(clicks, [{ urlId: 'a', source: 'link' }])
 })
 
 test('reject malformed and oversize destinations', async () => {
