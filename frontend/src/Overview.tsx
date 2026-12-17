@@ -41,7 +41,7 @@ export function Overview({summary,selected,choose,revision,edits}: Selection & {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="trend-title">แนวโน้มยอดคลิก</h2>
         <button className="flex min-h-10 items-center gap-1.5 rounded-xl bg-blue-50 px-3 text-sm font-semibold text-blue-700 hover:bg-blue-100"
-          aria-haspopup="dialog" onClick={()=>setCompare(true)}><ChartNoAxesCombined size={17}/>เปรียบเทียบลิงก์</button>
+          aria-haspopup="dialog" onClick={()=>setCompare(true)}><ChartNoAxesCombined size={17}/>เปรียบเทียบยอดเข้าชม</button>
         <LinkPicker selected={selected} choose={choose} revision={revision+edits}/>
         <div role="group" aria-label="ระยะเวลาย้อนหลัง" className="flex gap-1 rounded-xl bg-slate-100 p-1">
           {[7,30,90].map(n => <button key={n} aria-pressed={days===n} onClick={()=>setDays(n)}

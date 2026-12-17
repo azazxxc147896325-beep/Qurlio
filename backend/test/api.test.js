@@ -271,7 +271,7 @@ for (const mode of ['standalone','split']) {
     const ids=links.map(x=>x.id)
     const url=(list,days=7)=>api+'/compare?days='+days+'&ids='+list.join(',')
     const path=api+'/'+ids[0]+'/times?days=7'
-    for (const bad of [url(ids),url([]),url(['oops']),url([ids[0],ids[0]]),url([ids[0]],8),path+'&source=fake',path+'&before=invalid']) {
+    for (const bad of [url(ids),url([]),url(['oops']),url([ids[0],ids[0]]),url([ids[0]],8),path+'&source=unknown',path+'&source=fake',path+'&before=invalid']) {
       assert.equal((await send(server,bad)).status,400)
     }
     const other={Cookie:'other=1'}
@@ -280,20 +280,23 @@ for (const mode of ['standalone','split']) {
     assert.equal((await send(server,'/'+code+'?source=qr')).status,302)
     assert.equal((await send(server,'/qr/'+code)).headers.location,links[0].originalUrl)
     await rows("INSERT INTO click_events(url_id,clicked_at) VALUES ($1,now()-interval '8 days'),($1,now())",ids[0])
+    await rows('INSERT INTO click_events(url_id) VALUES ($1)',ids[1])
     const result=await send(server,url(ids.slice(0,5)))
     assert.equal(result.status,200)
     const {items}=JSON.parse(result.data)
     assert.deepEqual(items.map(x=>x.id),ids.slice(0,5))
     assert.deepEqual(items[1].hourly,[])
+    assert.deepEqual(items[1].daily,[])
+    assert.equal(JSON.parse((await send(server,path)).data).items.length,2)
     for (const key of ['hourly','daily']) {
-      for (const source of ['qr','link','unknown']) assert.equal(items[0][key].reduce((n,v)=>n+v[source],0),1)
+      for (const source of ['qr','link']) assert.equal(items[0][key].reduce((n,v)=>n+v[source],0),1)
     }
     assert.equal(JSON.parse((await send(server,path+'&source=qr')).data).items.length,1)
     await rows("INSERT INTO click_events(url_id,clicked_at,source) SELECT $1,now()-interval '1 minute','link' FROM generate_series(1,23)",ids[0])
     const first=JSON.parse((await send(server,path)).data)
     assert.equal(first.items.length,20)
     const second=JSON.parse((await send(server,path+'&before='+first.next)).data)
-    assert.equal(second.items.length,6)
+    assert.equal(second.items.length,5)
     assert.equal(second.next,null)
     await rows("UPDATE click_events SET clicked_at=(date_trunc('day',now() AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok') - interval '1 second'")
     const prior=JSON.parse((await send(server,url([ids[0]]))).data).items[0]

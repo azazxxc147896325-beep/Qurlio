@@ -14,10 +14,10 @@ test('comparison keeps the selected order, midnight and empty hours',()=>{
   assert.deepEqual(points[0].counts,[0,0,0,0,0])
   assert.deepEqual(points[23].counts,[0,1,2,3,4])
 })
-test('historical clicks stay separate, chart crosses calendar years',()=>{
-  assert.deepEqual(totals([bucket]),{link:1,qr:2,unknown:4,all:7})
+test('historical clicks are excluded, chart crosses calendar years',()=>{
+  assert.deepEqual(totals([bucket]),{link:1,qr:2,all:3})
   const data=chartData(report,7,'daily','all')
-  assert.equal(data[6].counts[0],7)
+  assert.equal(data[6].counts[0],3)
   assert.match(data[5].label,/31/)
   assert.match(data[6].label,/^1 /)
   assert.equal(chartData(report,7,'daily','link')[6].counts[0],1)

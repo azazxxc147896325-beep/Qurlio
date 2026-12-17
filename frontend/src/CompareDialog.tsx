@@ -57,7 +57,6 @@ function SelectLinks({links,change,revision,show}:{links:Link[],change:(links:Li
             <Favicon url={link.originalUrl} size={28}/>
             <span className="min-w-0 flex-1"><strong className="block truncate">{titleOf(link)}</strong>
               <span className="block truncate text-xs text-slate-600">{new URL(link.originalUrl).hostname} · /{link.shortCode}</span></span>
-            <span className="text-xs text-slate-600">{link.clicks.toLocaleString()} ครั้ง</span>
           </label>
         })}
     </div>
@@ -118,7 +117,7 @@ function Results({links,days,setDays,revision}:{links:Link[],days:number,setDays
       <button className="auth-link" onClick={()=>retry(n=>n+1)}>รีเฟรชข้อมูล</button>
     </div>
     {!data?<p role="status" className="py-10 text-center">{report?.error??'กำลังเปรียบเทียบ…'}</p>:<>
-      <p className="my-3 text-xs leading-5 text-slate-600">ยอดเปิดรวมในช่วงที่เลือก · เวลาไทย (UTC+7) · กดชื่อลิงก์เพื่อดูเวลาแต่ละครั้ง</p>
+      <p className="my-3 text-xs leading-5 text-slate-600">นับตั้งแต่เริ่มแยกช่องทาง · เวลาไทย (UTC+7) · กดชื่อลิงก์เพื่อดูเวลาแต่ละครั้ง</p>
       <div className="space-y-1">
         {links.map((link,i)=>{
           const n=counts[i]
@@ -134,9 +133,8 @@ function Results({links,days,setDays,revision}:{links:Link[],days:number,setDays
               <span className="mb-1 flex h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
                 <span className="bg-blue-600" style={{width:n.link/highest*100+'%'}}/>
                 <span className="bg-teal-600" style={{width:n.qr/highest*100+'%'}}/>
-                <span className="bg-slate-400" style={{width:n.unknown/highest*100+'%'}}/>
               </span>
-              <span className="flex flex-wrap gap-x-4 text-xs tabular-nums"><span className="text-blue-700">ลิงก์ {n.link}</span><span className="text-teal-800">QR {n.qr}</span><span className="text-slate-600">ไม่ทราบที่มา {n.unknown}</span></span>
+              <span className="flex flex-wrap gap-x-4 text-xs tabular-nums"><span className="text-blue-700">ลิงก์ {n.link}</span><span className="text-teal-800">QR {n.qr}</span></span>
             </span>
           </button>
         })}
@@ -171,7 +169,7 @@ function Results({links,days,setDays,revision}:{links:Link[],days:number,setDays
       <div ref={log} tabIndex={-1}>
         <VisitLog key={detail+'-'+days+'-'+filter} link={links[detail]} days={days} filter={filter} revision={revision+attempt}/>
       </div>
-      <p className="mt-3 text-xs leading-5 text-slate-600">QR นับเมื่อเปิด URL จาก QR รุ่นใหม่ การสแกนโดยไม่เปิดจะไม่นับ QR เดิมนับเป็นลิงก์ ยอดก่อนเริ่มแยกช่องทางอยู่ใน “ไม่ทราบที่มา” รวมการเปิดซ้ำและบอตได้</p>
+      <p className="mt-3 text-xs leading-5 text-slate-600">QR นับเมื่อเปิดลิงก์จาก QR รุ่นใหม่ ส่วน QR เดิมนับเป็นลิงก์</p>
     </>}
   </>
 }
@@ -187,7 +185,7 @@ export default function CompareDialog({initial,period,revision,close}:{initial?:
     className="m-auto max-h-[92dvh] w-[min(94vw,840px)] rounded-3xl bg-white px-4 pb-5 text-sm text-slate-900 backdrop:bg-slate-950/45 sm:px-7 sm:pb-7">
     <header className="sticky top-0 z-10 mb-4 flex items-center gap-2 border-b border-slate-100 bg-white py-3">
       {show?<button className="auth-link flex items-center gap-1" onClick={()=>setShow(false)}><ArrowLeft size={17}/>แก้ไข</button>:<ChartNoAxesCombined className="text-blue-600"/>}
-      <h2 id="compare-title" className="text-base sm:text-xl">เปรียบเทียบลิงก์{show?' ('+links.length+')':''}</h2>
+      <h2 id="compare-title" className="text-base sm:text-xl">เปรียบเทียบยอดเข้าชม{show?' ('+links.length+')':''}</h2>
       <button className="icon ml-auto" aria-label="ปิดการเปรียบเทียบ" onClick={()=>ref.current?.close()}><X/></button>
     </header>
     {show?<Results links={links} days={days} setDays={setDays} revision={revision}/>
