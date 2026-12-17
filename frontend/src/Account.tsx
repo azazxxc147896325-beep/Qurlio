@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BadgeCheck, ChevronDown, KeyRound, LogOut, UserRound } from 'lucide-react'
+import { BadgeCheck, ChevronDown, CircleAlert, CircleCheck, KeyRound, LogOut, UserRound, X } from 'lucide-react'
 import { auth, AuthError, type Session, type Screen, type User } from './auth'
 import { expectAccount } from './api'
 import { AuthDialog } from './AuthDialog'
@@ -48,7 +48,13 @@ export function Account({user,open,logout}:AccountProps) {
 export function SessionGate({dashboard}:{dashboard:(props:AccountProps)=>React.ReactNode}) {
   const [session,setSession] = useState<Session>()
   const [screen,setScreen] = useState<Screen>()
-  const [message,setMessage] = useState('')
+  const [notice,setNotice] = useState<{text:string, success:boolean}>()
+  const warn = (text:string)=>setNotice({text,success:false})
+  useEffect(()=>{
+    if (!notice?.success) return
+    const timer = window.setTimeout(()=>setNotice(undefined), 4000)
+    return ()=>window.clearTimeout(timer)
+  },[notice])
   const [retry,retryLoad] = useState(0)
   const busy = useRef(false)
   const version = useRef(0)
@@ -70,21 +76,21 @@ export function SessionGate({dashboard}:{dashboard:(props:AccountProps)=>React.R
           await auth<Session>('session').catch(()=>null)
           if (!active || version.current!==request) return
           setSession({user:null,enabled:true})
-          setMessage(e.message)
+          warn(e.message)
           setScreen('login')
-        } else setMessage('ตรวจสอบเซสชันไม่สำเร็จ')
+        } else warn('ตรวจสอบเซสชันไม่สำเร็จ')
       }
     }
     function expired() {
       setSession(undefined)
-      setMessage('เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง')
+      warn('เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง')
       setScreen('login')
       void load()
     }
     void load()
     if ('BroadcastChannel' in window) {
       channel.current = new BroadcastChannel('qurlio-account')
-      channel.current.onmessage=()=>{setScreen(undefined);setSession(undefined);void load()}
+      channel.current.onmessage=()=>{setNotice(undefined);setScreen(undefined);setSession(undefined);void load()}
     }
     window.addEventListener('qurlio-expired',expired)
     window.addEventListener('focus',load)
@@ -101,24 +107,29 @@ export function SessionGate({dashboard}:{dashboard:(props:AccountProps)=>React.R
     expectAccount(user?.id)
     setSession({user,enabled:true})
     setScreen(undefined)
-    setMessage(notice)
+    setNotice({text:notice,success:true})
     channel.current?.postMessage('changed')
   }
   async function logout() {
     if (busy.current) return
     busy.current=true
     try { await auth('logout',{});changed(null,'ออกจากระบบแล้ว') }
-    catch { setMessage('ออกจากระบบไม่สำเร็จ กรุณาลองอีกครั้ง') }
+    catch { warn('ออกจากระบบไม่สำเร็จ กรุณาลองอีกครั้ง') }
     finally { busy.current=false }
   }
   if (!session) return <main className="m-auto grid min-h-80 place-content-center gap-4 text-center">
-    <p role="status">{message || 'กำลังเปิด Qurlio…'}</p>
-    {message && <button className="action" onClick={()=>{setMessage('');retryLoad(n=>n+1)}}>ลองอีกครั้ง</button>}
+    <p role="status">{notice?.text || 'กำลังเปิด Qurlio…'}</p>
+    {notice && <button className="action" onClick={()=>{setNotice(undefined);retryLoad(n=>n+1)}}>ลองอีกครั้ง</button>}
   </main>
-  const open = (value:Screen)=>{setMessage('');setScreen(value)}
+  const open = (value:Screen)=>{setNotice(undefined);setScreen(value)}
   return <>
-    {message && <div role="status" className="bg-blue-50 p-2 text-center text-sm text-blue-900">{message}
-      <button className="ml-3 underline" onClick={()=>setMessage('')}>ปิด</button></div>}
+    {notice && <div className="account-toast fixed inset-x-0 z-50 mx-auto flex w-fit max-w-[92vw] items-center gap-3 rounded-2xl border border-slate-200 bg-white py-2 pr-2 pl-3 shadow-lg shadow-slate-900/15">
+      <span aria-hidden="true" className={`grid size-9 shrink-0 place-items-center rounded-full ${notice.success?'bg-teal-50 text-teal-700':'bg-amber-50 text-amber-800'}`}>
+        {notice.success ? <CircleCheck size={21}/> : <CircleAlert size={21}/>}
+      </span>
+      <p role={notice.success?'status':'alert'} className="text-sm font-semibold">{notice.text}</p>
+      <button className="icon shrink-0" aria-label="ปิดการแจ้งเตือน" onClick={()=>setNotice(undefined)}><X/></button>
+    </div>}
     {dashboard({user:session.user,open,logout})}
     {screen && <AuthDialog start={screen} session={session} done={changed} close={()=>setScreen(undefined)}/>}
   </>

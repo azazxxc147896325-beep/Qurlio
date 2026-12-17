@@ -63,3 +63,8 @@ select.field {
 .compare-tab { @apply min-h-9 rounded-lg px-3 font-medium text-slate-600 aria-pressed:bg-white aria-pressed:text-blue-700 aria-pressed:shadow-sm }
 #compare-title { overflow-wrap:anywhere }
 dialog button:disabled { cursor:default }
+.account-toast { bottom:calc(1.25rem + env(safe-area-inset-bottom, 0px)) }
+@media (prefers-reduced-motion:no-preference) {
+  .account-toast { animation:toast-in .2s ease-out }
+  @keyframes toast-in { from { opacity:0; transform:translateY(.6rem) } }
+}

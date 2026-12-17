@@ -113,7 +113,7 @@ export function AuthDialog({start,session,done,close}:Props) {
           : {email,token:code,type:recovery?'recovery':'signup'}
         const result = await auth<{user:User,recovery?:boolean}>(page,body)
         if (result.recovery) go('reset')
-        else done(result.user,page==='profile'?'บันทึกชื่อแล้ว':page==='verify'?'ยืนยันอีเมลสำเร็จ':'เข้าสู่ระบบแล้ว')
+        else done(result.user,page==='profile'?'บันทึกชื่อแล้ว':page==='verify'?'ยืนยันอีเมลสำเร็จ':'เข้าสู่ระบบสำเร็จ')
       }
     } catch (err) {
       if (err instanceof AuthError && err.code==='email_not_confirmed' && page==='login') {
