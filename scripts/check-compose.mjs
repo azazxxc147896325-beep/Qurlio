@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 
 const port = Number(process.env.QURLIO_PORT || 8080)
 const origin = 'http://127.0.0.1:' + port
+let cookie = ''
 async function check(path, status = 200, options = {}) {
   const response = await fetch(origin + path, {
-    ...options, redirect: 'manual', signal: AbortSignal.timeout(10000)
+    ...options, headers:{Cookie:cookie,...options.headers}, redirect: 'manual', signal: AbortSignal.timeout(10000)
   })
   assert.equal(response.status, status, path + ' returned ' + response.status)
+  cookie = response.headers.get('set-cookie')?.split(';')[0] || cookie
   return response
 }
 

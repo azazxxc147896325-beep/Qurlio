@@ -26,10 +26,16 @@ export function createAnalyticsApp({ db, token }) {
     await store.record(id)
     res.sendStatus(204)
   })
-  app.get('/counts', async (req, res) => res.json(await store.counts()))
+  app.use((req,res,next) => {
+    const [kind,id,extra] = (req.get('X-Qurlio-Owner') || '').split(':')
+    if (extra !== undefined || !['user','guest'].includes(kind) || !uuid.test(id)) return res.sendStatus(400)
+    res.locals.owner = kind === 'user' ? {userId:id} : {guestId:id}
+    next()
+  })
+  app.get('/counts', async (req, res) => res.json(await store.counts(res.locals.owner)))
   app.get(['/stats', '/stats/:id'], async (req, res) => {
     if (req.params.id && !uuid.test(req.params.id)) return res.sendStatus(400)
-    res.json(await store.stats(req.params.id))
+    res.json(await store.stats(req.params.id,res.locals.owner))
   })
   app.use((err, req, res, next) => {
     if (res.headersSent) return next(err)

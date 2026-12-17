@@ -1,0 +1,71 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+project="qurlio-check-$(node -p 'crypto.randomUUID().slice(0,18)')"
+export QURLIO_PORT=18080 SUPABASE_URL= SUPABASE_PUBLISHABLE_KEY=
+compose() { docker compose -p "$project" -f compose.yaml "$@"; }
+browser() { agent-browser --session "$project" "$@"; }
+cleanup() {
+  if [ "${started:-}" = yes ]; then browser close || true; fi
+  compose down --volumes
+}
+compose config --quiet
+docker info --format '{{.ServerVersion}}'
+trap cleanup EXIT
+compose up --build -d --wait
+node scripts/check-compose.mjs
+browser open "http://127.0.0.1:$QURLIO_PORT"
+started=yes
+browser fill 'input[name=url]' https://example.org/guest-seed
+browser click 'form button.action'
+browser wait --fn '!!document.querySelector("dialog[open]")'
+compose exec -T db psql -U qurlio -d qurlio -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO urls(original_url,short_code,created_at,guest_id)
+SELECT 'https://domain'||n||'.example.org/'||repeat('a',500),
+       'code'||lpad(n::text,4,'0'), now()-n*interval '1 minute',
+       (SELECT guest_id FROM urls WHERE original_url='https://example.org/guest-seed')
+FROM generate_series(1,1000) n;
+INSERT INTO click_events(url_id)
+SELECT id FROM urls CROSS JOIN generate_series(1,5) WHERE short_code='code0999';
+SQL
+browser open "http://127.0.0.1:$QURLIO_PORT"
+started=yes
+browser wait --fn 'document.querySelectorAll("article").length===10'
+browser wait --fn 'document.querySelectorAll("article canvas").length===10 && !document.querySelector("[role=option] canvas")'
+for width in 1440 768 375 320; do
+  browser set viewport "$width" 900
+  browser wait --fn "innerWidth===$width && document.documentElement.scrollWidth<=innerWidth"
+  browser click 'input[role=combobox]'
+  browser wait --fn 'document.querySelectorAll("[role=option]").length===26 && document.querySelectorAll("[role=option] canvas").length===25 && document.documentElement.scrollWidth<=innerWidth'
+  browser press Escape
+done
+browser select 'select[name=pageSize]' 25
+browser wait --fn 'document.querySelectorAll("article").length===25 && document.querySelectorAll("article canvas").length===25'
+browser click 'button[aria-label=หน้าถัดไป]'
+browser wait --fn 'document.querySelector("article a")?.href.endsWith("code0025")'
+browser select 'select[name=sort]' most
+browser wait --fn 'document.querySelector("article a")?.href.endsWith("code0999")'
+browser fill 'input[name=search]' code0999
+browser wait --fn 'document.querySelectorAll("article").length===1'
+browser click 'article button[title=แก้ไขชื่อเล่น]'
+browser fill 'dialog input[name=alias]' Campaign
+browser click 'dialog button.action'
+browser wait --fn 'document.querySelector("article strong")?.textContent==="Campaign"'
+browser click '#overview button[aria-pressed]:nth-child(2)'
+browser click 'article button[title=ดูกราฟ]'
+browser wait --fn 'document.querySelector("[role=combobox]").value==="Campaign" && document.querySelector("[aria-pressed=true]").textContent.includes("30") && document.querySelector("figcaption strong")?.textContent.includes("5 คลิก")'
+browser wait --fn 'Math.abs(document.querySelector("#overview").getBoundingClientRect().top - parseFloat(getComputedStyle(document.querySelector("#overview")).scrollMarginTop)) < 2'
+browser find role button click --name ดูทุกลิงก์
+browser wait --fn 'document.querySelector("[role=combobox]").value==="ทุกลิงก์"'
+browser set viewport 1440 900
+browser click '[role=combobox]'
+browser fill '[role=combobox]' code0001
+browser wait --fn 'document.querySelector("[role=option]")?.textContent.includes("code0001")'
+browser press ArrowDown
+browser press Enter
+browser wait --fn 'document.querySelector("[role=combobox]").value==="domain1.example.org"'
+browser click '#overview button[aria-pressed]:nth-child(3)'
+browser wait --fn 'document.querySelector("figcaption")?.textContent.includes("90 วัน")'
+browser errors
+browser console
+browser network requests --status 400-599

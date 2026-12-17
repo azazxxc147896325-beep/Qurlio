@@ -1,3 +1,4 @@
+import { Favicon } from './Favicon'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, Download, X } from 'lucide-react'
 import { api, type Link, type Stats } from './api'
@@ -37,6 +38,7 @@ export function Details({ link, close, created }: { link: Link, close: () => voi
       <button className="icon" aria-label="ปิด" onClick={() => dialog.current?.close()}><X/></button>
     </div>
     <div className="mt-4 flex items-center justify-between gap-2 rounded-xl bg-blue-50 p-2 pl-4">
+      <Favicon url={link.originalUrl} size={32}/>
       <a className="break-all font-semibold text-blue-700" href={link.shortUrl} target="_blank" rel="noopener noreferrer">{link.shortUrl}</a>
       <CopyButton url={link.shortUrl}/>
     </div>

@@ -10,12 +10,29 @@ datasource db {
 
 model Url {
   id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String?      @map("user_id") @db.Uuid
+  guestId     String?      @map("guest_id") @db.Uuid
+  alias       String?      @db.VarChar(80)
   originalUrl String       @map("original_url")
   shortCode   String       @unique @map("short_code")
   createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   clicks      ClickEvent[]
 
+  @@index([userId, createdAt])
+  @@index([guestId, createdAt])
   @@map("urls")
+}
+
+model AuthSession {
+  id        String   @id
+  userId    String   @map("user_id") @db.Uuid
+  sealed    String
+  recovery  Boolean  @default(false)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@index([expiresAt])
+  @@index([userId])
+  @@map("auth_sessions")
 }
 
 model ClickEvent {

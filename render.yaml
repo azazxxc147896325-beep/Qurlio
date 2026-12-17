@@ -20,3 +20,11 @@ services:
         sync: false
       - key: TRUST_PROXY_HOPS
         value: "1"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_JWT_ALG
+        value: ES256
+      - key: SESSION_SECRET
+        generateValue: true

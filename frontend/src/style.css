@@ -19,3 +19,25 @@ button:disabled { cursor:wait; opacity:.65 }
 @media(min-width:1024px){
   .hero { background:url('./flight.svg') right center / 26% auto no-repeat,linear-gradient(110deg,#143ba8,#2056dc 65%,#3172ff) }
 }
+.field { @apply min-h-11 max-w-full rounded-xl border border-slate-200 px-3 py-2 text-sm }
+.field:focus-within { border-color:#2563eb }
+.picker-pop { width:min(24rem,100%); left:0 }
+.picker-heading { @apply px-3 pt-3 pb-1 text-xs font-medium text-slate-500 }
+.picker-option { @apply flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2.5 aria-selected:text-blue-700 }
+@media(min-width:640px) {
+  .picker-pop { width:20rem; left:auto; right:0 }
+}
+@media(min-width:1024px) {
+  .picker-pop { width:24rem; left:50%; right:auto; transform:translateX(-50%) }
+}
+@media(max-width:639px) {
+  .history-row time { flex-basis:100% }
+  .trend-title { width:100% }
+}
+
+.auth-dialog { @apply m-auto max-h-[92dvh] w-[min(92vw,420px)] rounded-3xl p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/45 sm:p-7 }
+.auth-dialog input[aria-invalid=true] { @apply border-red-500 }
+.auth-dialog label:focus-within .otp-cell { @apply ring-1 ring-blue-300 }
+.auth-link { @apply font-medium text-blue-700 hover:underline disabled:cursor-default }
+.account-row { @apply flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-blue-50 }
+.account-row svg { @apply size-4 }

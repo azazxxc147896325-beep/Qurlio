@@ -10,16 +10,18 @@ import { analyticsClient } from '../src/analytics/client.js'
 import { createApp } from '../src/app.js'
 import { migratedDatabase } from '../test-support/database.js'
 
-function send(server, path, body, headers = {}, ip = "127.0.0.1") {
+const cookies = new WeakMap()
+function send(server, path, body, headers = {}, ip = "127.0.0.1", method = body ? 'POST' : 'GET') {
   const [client, socket] = duplexPair()
   socket.remoteAddress = ip
   server.emit('connection', socket)
   return new Promise((resolve, reject) => {
     const req = request({
-      path, method: body ? 'POST' : 'GET',
+      path, method,
       createConnection: () => client,
-      headers: { 'Content-Type': 'application/json', Connection: 'close', ...headers }
+      headers: { 'Content-Type': 'application/json', Connection: 'close', Cookie:cookies.get(server) || '', ...headers }
     }, res => {
+      if (!headers.Cookie && res.headers['set-cookie']) cookies.set(server,res.headers['set-cookie'].at(-1).split(';')[0])
       const read = res.headers['content-type'] === 'image/png' ? buffer : text
       read(res).then(data => resolve({
         status: res.statusCode, headers: res.headers, data
@@ -35,19 +37,21 @@ async function serviceRequest(server, url, options) {
   return new Response(response.status === 204 ? null : response.data, {status:response.status})
 }
 
-async function checkLifecycle(t, mode) {
+async function fixture(t, mode) {
   const pg = await migratedDatabase(t)
   const rows = async (sql, ...params) => (await pg.query(sql, params)).rows
-  const fields = 'id, original_url AS "originalUrl", short_code AS "shortCode"'
+  const fields = 'id, alias, created_at AS "createdAt", original_url AS "originalUrl", short_code AS "shortCode"'
   const db = {
     url: {
       create: async ({ data }) => (await rows(
-        'INSERT INTO urls(original_url,short_code) VALUES ($1,$2) RETURNING ' + fields,
-        data.originalUrl, data.shortCode))[0],
+        'INSERT INTO urls(original_url,short_code,alias,user_id,guest_id) VALUES ($1,$2,$3,$4,$5) RETURNING ' + fields,
+        data.originalUrl, data.shortCode, data.alias,data.userId ?? null,data.guestId ?? null))[0],
+      update: async ({ where, data }) => rows('UPDATE urls SET alias=$1 WHERE id=$2', data.alias, where.id),
       findUnique: async ({ where }) => (await rows(
-        'SELECT ' + fields + ' FROM urls WHERE ' + (where.id ? 'id' : 'short_code') + '=$1',
-        where.id ?? where.shortCode))[0],
-      findMany: async () => rows('SELECT ' + fields + ' FROM urls')
+        'SELECT ' + fields + ' FROM urls WHERE ' + (where.id ? 'id' : 'short_code') + '=$1' +
+          (where.guestId ? ' AND guest_id=$2' : ''),
+        where.id ?? where.shortCode,...(where.guestId ? [where.guestId] : [])))[0],
+      findMany: async ({where}) => rows('SELECT ' + fields + ' FROM urls WHERE guest_id=$1',where.guestId)
     },
     clickEvent: {
       create: ({ data }) => rows('INSERT INTO click_events(url_id) VALUES ($1)', data.urlId),
@@ -64,6 +68,11 @@ async function checkLifecycle(t, mode) {
   const server = createServer(createApp({
     db, analytics, baseUrl: 'https://short.example', renderQR: url => QRCode.toBuffer(url)
   }))
+  return {server,rows}
+}
+
+async function checkLifecycle(t, mode) {
+  const {server,rows} = await fixture(t, mode)
   const api = '/api/urls'
   assert.equal((await send(server, api, { originalUrl: 'invalid' })).status, 400)
   assert.equal((await send(server, '/missing')).status, 404)
@@ -76,7 +85,7 @@ async function checkLifecycle(t, mode) {
   assert.deepEqual(qr.data, await QRCode.toBuffer(shortUrl))
   assert.equal(qr.headers['content-type'], 'image/png')
   const history = async () => JSON.parse((await send(server, api)).data)[0]
-  assert.deepEqual(await history(), { id, originalUrl, shortCode, shortUrl, clicks: 0 })
+  assert.deepEqual(await history(), JSON.parse(created.data))
   for (let i = 0; i < 2; i++) {
     const redirect = await send(server, '/' + shortCode)
     assert.equal(redirect.status, 302)
@@ -141,6 +150,8 @@ test('headers cover static files and API, invalid requests do not access storage
   const icon = await send(server, '/qurlio.svg')
   assert.equal(icon.status, 200)
   assert.match(icon.headers['content-security-policy'], /frame-ancestors 'none'/)
+  assert.equal(icon.headers['content-security-policy'].split('; ').find(rule => rule.startsWith('img-src')),
+    "img-src 'self' data: https://icons.bitwarden.net/")
   assert.equal(icon.headers['x-powered-by'], undefined)
   assert.equal(icon.headers['x-content-type-options'], 'nosniff')
   const api = '/api/urls'
@@ -169,4 +180,84 @@ test('reads and redirects use separate budgets and stop before database access',
   for (let i = 0; i < 240; i++) assert.equal((await send(server, '/abcdefgh')).status, 404)
   assert.equal((await send(server, '/abcdefgh')).status, 429)
   assert.equal(redirects, 240)
+})
+
+test('1,000 URLs: server search, sorting, paging, recents and alias edits across services', {timeout:30000}, async t => {
+  const {server,rows} = await fixture(t,'split')
+  await send(server,'/api/urls',{originalUrl:'https://example.org'})
+  const [{guest_id}] = await rows('DELETE FROM urls RETURNING guest_id')
+  await rows(`INSERT INTO urls(original_url, short_code, created_at, alias,guest_id)
+    SELECT 'https://domain'||n||'.example.org/item/'||n, 'code'||lpad(n::text,4,'0'),
+      '2026-01-01'::timestamptz + n * interval '1 minute',
+      CASE WHEN n=1 THEN 'ทดสอบ 100%_A' WHEN n<=60 THEN 'Campaign' END,$1
+    FROM generate_series(1,1000) n`,guest_id)
+  await rows(`INSERT INTO click_events(url_id)
+    SELECT id FROM urls CROSS JOIN generate_series(1,5) n
+    WHERE short_code='code0001' OR (short_code='code0500' AND n=1)`)
+  const path = '/api/urls'
+  const get = async params => {
+    const response = await send(server,path+'?'+new URLSearchParams(params))
+    assert.equal(response.status,200)
+    return JSON.parse(response.data)
+  }
+  const first = await get({page:1})
+  assert.equal(first.total,1000)
+  assert.equal(first.items.length,10)
+  assert.equal(first.items[0].shortCode,'code1000')
+  const last = await get({size:50,page:20})
+  assert.equal(last.items.length,50)
+  const earliest = last.items.at(-1)
+  assert.equal(earliest.shortCode,'code0001')
+  for (const q of ['100%_a','ทดสอบ','CODE0001',earliest.shortUrl,'DOMAIN1.example','https://domain1.example.org/item/1']) {
+    const result = await get({q})
+    assert.equal(result.total,1)
+    assert.equal(result.items[0].id,earliest.id)
+    assert.equal(result.clickCount,6)
+    assert.equal(result.linkCount,1000)
+  }
+  assert.equal((await get({sort:'oldest'})).items[0].id,earliest.id)
+  assert.equal((await get({sort:'most'})).items[0].clicks,5)
+  assert.equal((await get({sort:'least'})).items[0].clicks,0)
+  const result = await get({q:'campaign',sort:'oldest',page:2,size:25})
+  assert.equal(result.total,59)
+  assert.equal(result.items.length,25)
+  assert.equal(result.items[0].shortCode,'code0027')
+  const recent = [earliest,...last.items.slice(0,4)].map(x=>x.id)
+  assert.deepEqual((await get({recent:recent.join(',').toUpperCase()})).items.slice(0,5).map(x=>x.id),recent)
+  assert.equal((await get({q:'no such URL'})).total,0)
+  assert.equal((await get({page:101})).total,1000)
+  for (const bad of ['page=0','size=100','sort=bad','q=x&q=y', 'recent='+'-'.repeat(36), 'recent='+recent[0]+','+recent[0].toUpperCase()]) {
+    assert.equal((await send(server,path+'?'+bad)).status,400)
+  }
+  const rename = body => send(server,path+'/'+earliest.id,body,{},'127.0.0.1','PATCH')
+  for (const alias of [undefined, 12, 'x'.repeat(81)]) assert.equal((await rename({alias})).status,400)
+  assert.equal((await rename({alias:'  ใหม่  ',shortCode:'tamper',originalUrl:'https://invalid.example'})).status,200)
+  assert.deepEqual((await get({q:'ใหม่'})).items[0],{...earliest,alias:'ใหม่'})
+  assert.equal((await rename({alias:'  '})).status,200)
+  assert.equal((await get({q:'code0001'})).items[0].alias,null)
+  const created = await send(server,path,{originalUrl:'https://example.org/ทดสอบ',alias:'  Test Link '})
+  assert.equal(created.status,201)
+  assert.equal(JSON.parse(created.data).alias,'Test Link')
+  assert.equal((await get({q:'ทดสอบ'})).total,1)
+})
+
+test('guest sessions isolate links, scoped metrics and edits while redirects and QR stay public', async t => {
+  const {server,rows} = await fixture(t,'split')
+  const path = '/api/urls'
+  const originalUrl = 'https://example.org/'
+  const created = await send(server,path,{originalUrl,userId:crypto.randomUUID()})
+  const link = JSON.parse(created.data)
+  assert.equal(link.userId,undefined)
+  assert.equal(link.guestId,undefined)
+  await rows("INSERT INTO urls(original_url, short_code) VALUES ('https://example.org','oldlink1')")
+  await send(server,'/oldlink1')
+  await send(server,'/'+link.shortCode)
+  const other = {Cookie:'q_guest=invalid'}
+  assert.deepEqual(JSON.parse((await send(server,path,undefined,other)).data),[])
+  assert.equal((await send(server,path+'/'+link.id+'/stats',undefined,other)).status,404)
+  assert.equal((await send(server,path+'/'+link.id,{alias:'other'},other,undefined,'PATCH')).status,404)
+  assert.equal((await send(server,path+'/'+link.id+'/qr',undefined,other)).status,200)
+  const cookie = created.headers['set-cookie'][0].split(';')[0]
+  const page = JSON.parse((await send(server,path+'?size=10',undefined,{Cookie:cookie})).data)
+  assert.deepEqual([page.total,page.linkCount,page.clickCount],[1,1,1])
 })

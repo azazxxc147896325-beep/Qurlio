@@ -10,11 +10,12 @@ export function analyticsClient(base, token, request = fetch) {
   if (!token || !['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
     throw new Error('Invalid analytics configuration')
   }
-  async function call(path, body) {
+  async function call(path, body, owner) {
     try {
       const response = await request(new URL(path, url), {
         method: body ? 'POST' : 'GET',
-        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        headers: { ...(owner && {'X-Qurlio-Owner': owner.userId ? 'user:'+owner.userId : 'guest:'+owner.guestId}),
+          Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         redirect: 'error',
         signal: AbortSignal.timeout(3000)
@@ -27,7 +28,7 @@ export function analyticsClient(base, token, request = fetch) {
   }
   return {
     record: urlId => call('/events', { urlId }),
-    counts: () => call('/counts'),
-    stats: id => call(id ? '/stats/' + encodeURIComponent(id) : '/stats')
+    counts: owner => call('/counts', undefined, owner),
+    stats: (id, owner) => call(id ? '/stats/' + encodeURIComponent(id) : '/stats', undefined, owner)
   }
 }

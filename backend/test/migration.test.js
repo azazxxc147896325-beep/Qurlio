@@ -31,6 +31,8 @@ test('Compose roles can access only their own table after repeated setup', async
   await db.exec(sql)
   await db.exec('SET ROLE url_app')
   const { rows: [link] } = await db.query("INSERT INTO urls(original_url, short_code) VALUES ('https://example.org', 'abc') RETURNING id")
+  await db.query("UPDATE urls SET alias='Demo' WHERE id=$1", [link.id])
+  await assert.rejects(db.query("UPDATE urls SET short_code='other'"), {code:'42501'})
   await assert.rejects(db.query('SELECT * FROM click_events'), {code:'42501'})
   await db.exec('RESET ROLE; SET ROLE analytics_app')
   await db.query('INSERT INTO click_events(url_id) VALUES ($1)', [link.id])

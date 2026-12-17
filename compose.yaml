@@ -44,6 +44,7 @@ services:
       - |
         umask 077
         if [ ! -s /app/keys/analytics ]; then openssl rand -hex 32 > /app/keys/analytics; fi
+        if [ ! -s /app/keys/guest ]; then openssl rand -hex 32 > /app/keys/guest; fi
         npm run migrate
         ./node_modules/.bin/prisma db execute --schema prisma/schema.prisma --file scripts/compose-roles.sql
 
@@ -66,7 +67,7 @@ services:
 
   url-service:
     <<: *backend
-    networks: [edge, private]
+    networks: [edge, private, outbound]
     depends_on:
       analytics-service:
         condition: service_healthy
@@ -74,6 +75,10 @@ services:
       <<: *service-env
       DATABASE_URL: postgresql://url_app:url_local@db:5432/qurlio
       DIRECT_URL: postgresql://url_app:url_local@db:5432/qurlio
+      SESSION_SECRET_FILE: /app/keys/guest
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+      SUPABASE_JWT_ALG: ${SUPABASE_JWT_ALG:-ES256}
       PORT: 3000
       PUBLIC_BASE_URL: http://localhost:${QURLIO_PORT:-8080}
       ANALYTICS_URL: http://analytics-service:3001
@@ -97,6 +102,7 @@ services:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
 
 networks:
+  outbound: {}
   edge:
     internal: true
   private:

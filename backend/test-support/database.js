@@ -1,16 +1,17 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 
-export async function migratedDatabase(t) {
+export async function migratedDatabase(t, before) {
   const db = new PGlite()
   t.after(() => db.close())
-  await applyMigrations(db)
+  await applyMigrations(db, before)
   return db
 }
 
-export async function applyMigrations(db) {
+export async function applyMigrations(db, before) {
   const dir = new URL('../prisma/migrations/', import.meta.url)
   for (const name of (await readdir(dir)).sort().filter(name => /^\d/.test(name))) {
+    if (name === before) break
     await db.exec(await readFile(new URL(name + '/migration.sql', dir), 'utf8'))
   }
 }

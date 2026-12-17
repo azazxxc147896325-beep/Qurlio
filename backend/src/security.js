@@ -1,7 +1,7 @@
 const policy = [
   "default-src 'self'", "base-uri 'none'", "object-src 'none'",
   "frame-ancestors 'none'", "form-action 'self'", "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:"
+  "img-src 'self' data: https://icons.bitwarden.net/"
 ].join('; ')
 
 export function securityHeaders(req, res, next) {

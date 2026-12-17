@@ -1,0 +1,1 @@
+ALTER TABLE "urls" ADD COLUMN "alias" VARCHAR(80);

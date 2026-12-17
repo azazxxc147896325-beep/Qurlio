@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { supabase } from './supabase.js'
 import { fileURLToPath } from 'node:url'
 import { PrismaClient } from '@prisma/client'
 import QRCode from 'qrcode'
@@ -9,6 +11,8 @@ if (!process.env.DATABASE_URL || !process.env.PUBLIC_BASE_URL) {
 }
 
 const app = createApp({
+  provider:supabase(process.env),
+  sessionSecret:process.env.SESSION_SECRET_FILE ? readFileSync(process.env.SESSION_SECRET_FILE,'utf8').trim() : process.env.SESSION_SECRET,
   staticDir: fileURLToPath(new URL('../../frontend/dist/', import.meta.url)),
   proxyHops: Number(process.env.TRUST_PROXY_HOPS ?? 0),
   db: new PrismaClient(),

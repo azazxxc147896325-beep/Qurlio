@@ -24,8 +24,13 @@ test('Render isolates demo connections and uses the assigned HTTPS origin', () =
 })
 
 test('project SQL migrations in demo schema keep public history separate', async t => {
-  const db = await migratedDatabase(t)
-  await db.exec("INSERT INTO urls(original_url, short_code) VALUES ('https://example.org', 'old'); CREATE SCHEMA qurlio_demo; SET search_path TO qurlio_demo")
+  const db = await migratedDatabase(t, '202612160003_link_alias')
+  await db.exec("INSERT INTO urls(original_url, short_code) VALUES ('https://example.org', 'old'); CREATE SCHEMA qurlio_demo")
+  const { readFile } = await import('node:fs/promises')
+  const aliasSql = await readFile(new URL('../prisma/migrations/202612160003_link_alias/migration.sql', import.meta.url), 'utf8')
+  await db.exec(aliasSql)
+  assert.deepEqual((await db.query('SELECT alias,short_code FROM urls')).rows,[{alias:null,short_code:'old'}])
+  await db.exec('SET search_path TO qurlio_demo')
   const { applyMigrations } = await import('../test-support/database.js')
   await applyMigrations(db)
   assert.equal((await db.query('SELECT * FROM urls')).rows.length, 0)
