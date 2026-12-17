@@ -83,12 +83,32 @@ for (const [who,mine,other,total] of [[a,one,two,2],[b,two,one,1],[guest,guestLi
   const page=await who(api+'?page=1&size=10&sort=most&recent='+other.id)
   assert.deepEqual([page.total,page.linkCount,page.clickCount,page.items[0].id],[1,1,total,mine.id])
   assert.equal((await who(api+'?q='+other.shortCode)).total,0)
+  assert.deepEqual((await who(api)).map(link=>link.id),[mine.id])
+  if (who===guest) {
+    assert.equal(page.qrCount,undefined)
+    for (const path of ['/stats','/'+mine.id+'/stats','/'+mine.id+'/times?days=7','/compare?ids='+mine.id+'&days=7']) {
+      await guest(api+path,undefined,403)
+    }
+    await guest(api+'/'+mine.id,{alias:'guest'},403,'PATCH')
+    await guest(api+'/'+mine.id+'/settings',{originalUrl:'https://example.org/',maxVisits:null,expiresAt:null},403,'PATCH')
+    continue
+  }
   assert.equal((await who(api+'/stats')).total,total)
   assert.equal((await who(api+'/'+mine.id+'/stats')).total,total)
   await who(api+'/'+other.id+'/stats',undefined,404)
   await who(api+'/'+other.id,{alias:'wrong'},404,'PATCH')
-  assert.deepEqual((await who(api)).map(link=>link.id),[mine.id])
+  await who(api+'/compare?ids='+mine.id+','+other.id+'&days=7',undefined,404)
+  await who(api+'/'+other.id+'/times?days=7',undefined,404)
 }
+await client()('/qr/'+one.shortCode,undefined,302)
+const comparison=await a(api+'/compare?ids='+one.id+'&days=7')
+for (const mode of ['hourly','daily']) {
+  const buckets=comparison.items[0][mode]
+  assert.equal(buckets.reduce((n,x)=>n+x.link,0),2)
+  assert.equal(buckets.reduce((n,x)=>n+x.qr,0),1)
+}
+const times=await a(api+'/'+one.id+'/times?days=7&source=qr')
+assert.deepEqual(times.items.map(row=>row.source),['qr'])
 console.log('Refresh, resend, account A/B, guest, public QR, redirects, aliases, history and analytics isolated')
 const special = {originalUrl:'https://example.org/old', customCode:'Winter-test', maxVisits:3}
 await guest(api,special,403)

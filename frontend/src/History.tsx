@@ -40,8 +40,8 @@ export function History({member,compare,filter,update,data,error,refresh,chart,d
           <Search size={17}/><input name="search" type="search" maxLength={4096} aria-label="ค้นหาประวัติลิงก์" placeholder="ค้นหาชื่อ URL หรือรหัส" value={query}
             onChange={e=>change({query:e.target.value})} className="min-w-0 grow text-slate-900"/>
         </label>
-        <button className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-semibold text-blue-700 hover:bg-blue-100"
-          aria-haspopup="dialog" aria-label="เปรียบเทียบยอดเข้าชม" onClick={compare}><ChartNoAxesCombined size={18}/><span>เปรียบเทียบ<span className="hidden sm:inline">ยอดเข้าชม</span></span></button>
+        {member && <button className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-semibold text-blue-700 hover:bg-blue-100"
+          aria-haspopup="dialog" aria-label="เปรียบเทียบยอดเข้าชม" onClick={compare}><ChartNoAxesCombined size={18}/><span>เปรียบเทียบ<span className="hidden sm:inline">ยอดเข้าชม</span></span></button>}
         <select name="sort" aria-label="เรียงลำดับลิงก์" value={sort} onChange={e=>change({sort:e.target.value})} className="field w-full bg-white sm:w-auto">
           <option value="newest">ใหม่ที่สุด</option><option value="oldest">เก่าที่สุด</option>
           <option value="most">ยอดคลิกมากที่สุด</option><option value="least">ยอดคลิกน้อยที่สุด</option>
@@ -64,7 +64,7 @@ export function History({member,compare,filter,update,data,error,refresh,chart,d
             <div className="flex items-center gap-2">
               <Favicon url={link.originalUrl} size={28}/>
               <strong className="truncate" title={titleOf(link)}>{titleOf(link)}</strong>
-              <button className="icon shrink-0" title="แก้ไขชื่อเล่น" aria-label={'แก้ไขชื่อเล่น '+titleOf(link)} onClick={()=>edit(link)}><Pencil/></button>
+              {member && <button className="icon shrink-0" title="แก้ไขชื่อเล่น" aria-label={'แก้ไขชื่อเล่น '+titleOf(link)} onClick={()=>edit(link)}><Pencil/></button>}
               {member && <button className="icon shrink-0" title="ตั้งค่าลิงก์และ QR" aria-label={'ตั้งค่าลิงก์และ QR '+titleOf(link)} onClick={()=>configure(link)}><Settings2/></button>}
             </div>
             <a href={link.shortUrl} target="_blank" rel="noopener noreferrer" className="block truncate font-medium text-blue-700 hover:underline">{link.shortUrl}</a>
@@ -72,11 +72,11 @@ export function History({member,compare,filter,update,data,error,refresh,chart,d
             <LinkStatus link={link}/>
           </div>
           <time className="text-sm text-slate-600" dateTime={link.createdAt}>{date.format(new Date(link.createdAt))}</time>
-          <button className="flex min-h-10 w-fit items-center gap-1 rounded-lg bg-blue-50 px-2 py-1 text-sm font-semibold text-blue-700 hover:bg-blue-100"
-            aria-label={'ดูกราฟ '+titleOf(link)+' '+link.clicks+' คลิก'} title="ดูกราฟ" onClick={()=>chart(link)}><ChartNoAxesColumn size={18}/>{link.clicks.toLocaleString()} คลิก</button>
+          {member ? <button className="flex min-h-10 w-fit items-center gap-1 rounded-lg bg-blue-50 px-2 py-1 text-sm font-semibold text-blue-700 hover:bg-blue-100"
+            aria-label={'ดูกราฟ '+titleOf(link)+' '+link.clicks+' คลิก'} title="ดูกราฟ" onClick={()=>chart(link)}><ChartNoAxesColumn size={18}/>{link.clicks.toLocaleString()} คลิก</button> : <span className="text-sm font-medium tabular-nums text-slate-700">{link.clicks.toLocaleString()} คลิก</span>}
           <div className="ml-auto flex gap-1">
             <CopyButton url={link.shortUrl}/>
-            <button className="icon" title="QR และสถิติ" aria-label={'QR และสถิติ '+link.shortUrl} onClick={()=>details(link)}><QrCode/></button>
+            <button className="icon" title={member?'QR และสถิติ':'ดาวน์โหลด QR'} aria-label={(member?'QR และสถิติ ':'ดาวน์โหลด QR ')+link.shortUrl} onClick={()=>details(link)}><QrCode/></button>
           </div>
         </article>)}
       </>}
@@ -107,7 +107,7 @@ export function History({member,compare,filter,update,data,error,refresh,chart,d
         </div>
       </nav>
     </div>
-    {settings && <LinkSettings link={settings} saved={saved} close={()=>configure(undefined)}/>}
-    {editing && <AliasEditor link={editing} saved={saved} close={()=>edit(undefined)}/>}
+    {member && settings && <LinkSettings link={settings} saved={saved} close={()=>configure(undefined)}/>}
+    {member && editing && <AliasEditor link={editing} saved={saved} close={()=>edit(undefined)}/>}
   </section>
 }

@@ -15,7 +15,7 @@ export function analyticsStore(db) {
         GROUP BY url_id`
       return {
         counts: Object.fromEntries(rows.map(row => [row.url_id, row.clicks])),
-        qrCount: rows.reduce((sum,row) => sum + row.qr, 0)
+        ...(owner.userId && {qrCount: rows.reduce((sum,row) => sum + row.qr, 0)})
       }
     },
     async stats(linkId = null, owner) {

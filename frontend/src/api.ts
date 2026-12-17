@@ -11,7 +11,7 @@ export type Link = {
   clicks: number
 }
 export type Summary = { linkCount: number, clickCount: number, qrCount: number }
-export type Page = Summary & { items: Link[], total: number }
+export type Page = Omit<Summary, 'qrCount'> & { qrCount?:number } & { items: Link[], total: number }
 export const titleOf = (link: Link) => link.alias || new URL(link.originalUrl).hostname
 
 type Distribution = {name:string,count:number}[]
@@ -38,7 +38,7 @@ export async function api<T>(path = '', options: RequestInit = {}): Promise<T> {
     throw new ApiError(`ส่งคำขอถี่เกินไป ลองอีกครั้งใน ${wait} วินาที`)
   }
   if (response.status === 409) throw new ApiError('รหัสลิงก์นี้ถูกใช้แล้ว กรุณาเลือกรหัสอื่น')
-  if (response.status === 403) throw new ApiError('กรุณาเข้าสู่ระบบเพื่อใช้ตัวเลือกขั้นสูง')
+  if (response.status === 403) throw new ApiError('กรุณาเข้าสู่ระบบเพื่อใช้ฟังก์ชันนี้')
   if (response.status === 400 && response.headers.get('content-type')?.includes('application/json')) {
     throw new ApiError('ตรวจสอบรหัสลิงก์ คำสงวน โควตา และวันหมดอายุที่ต้องอยู่ในอนาคต')
   }

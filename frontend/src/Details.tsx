@@ -23,15 +23,15 @@ export function CopyButton({ url }: { url: string }) {
   </span>
 }
 
-export function Details({ link, close, created }: { link: Link, close: () => void, created: boolean }) {
+export function Details({ member, link, close, created }: { member:boolean, link: Link, close: () => void, created: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [stats, setStats] = useState<Stats | null>()
   const [failed, setFailed] = useState(false)
   const qr = '/api/urls/' + link.id + '/qr'
   useEffect(() => {
     dialog.current?.showModal()
-    api<Stats>('/' + link.id + '/stats').then(setStats).catch(() => setStats(null))
-  }, [link.id])
+    if (member) api<Stats>('/' + link.id + '/stats').then(setStats).catch(() => setStats(null))
+  }, [link.id,member])
   const days = stats?.daily.slice(-7) ?? []
   const max = Math.max(1, ...days.map(d => d.clicks))
   return <dialog ref={dialog} onClose={close} aria-labelledby="details" className="m-auto max-h-[92dvh] w-[min(92vw,440px)] rounded-3xl p-6 text-slate-900 shadow-xl backdrop:bg-slate-950/45">
@@ -50,7 +50,7 @@ export function Details({ link, close, created }: { link: Link, close: () => voi
       <img className="mx-auto w-44" src={qr} alt="QR Code ของลิงก์สั้น" onError={() => setFailed(true)}/>
       <a download="qurlio.png" href={qr} className="action mx-auto w-fit"><Download/> ดาวน์โหลด QR</a>
     </>}
-    <section className="mt-6 border-t border-slate-200 pt-4">
+    {member && <section className="mt-6 border-t border-slate-200 pt-4">
       {stats === null ? 'โหลดสถิติไม่สำเร็จ' : !stats ? 'กำลังโหลดสถิติ…' : <>
         <strong>ยอดคลิกรวม {stats.total.toLocaleString()}</strong>
         <p className="my-2 text-sm text-slate-600">{days.length ? '7 วันล่าสุดที่มีคลิก · เวลาไทย' : 'ยังไม่มีการเปิดลิงก์'}</p>
@@ -59,6 +59,6 @@ export function Details({ link, close, created }: { link: Link, close: () => voi
         </div>)}
         <Audience stats={stats}/>
       </>}
-    </section>
+    </section>}
   </dialog>
 }

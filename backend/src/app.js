@@ -54,7 +54,7 @@ export function createApp({ db, baseUrl, renderQR, staticDir, provider, sessionS
     if (!req.is('application/json')) return res.sendStatus(415)
     const controls = parseControls(req.body ?? {})
     if (!controls) return res.status(400).json({code:'invalid_controls'})
-    if ((controls.customCode || controls.expiresAt || controls.maxVisits) && !res.locals.owner.userId) return res.sendStatus(403)
+    if ((controls.customCode || controls.expiresAt || controls.maxVisits || req.body?.alias) && !res.locals.owner.userId) return res.sendStatus(403)
     const link = await createLink(db, req.body?.originalUrl, req.body?.alias,res.locals.owner,controls,base)
     if (!link) return res.sendStatus(400)
     res.status(201).json({ id:link.id,shortCode:link.shortCode,originalUrl:link.originalUrl,alias:link.alias,createdAt:link.createdAt, shortUrl: shorten(link), clicks: 0, expiresAt:link.expiresAt,maxVisits:link.maxVisits,quotaUsed:link.quotaUsed })
@@ -73,6 +73,12 @@ export function createApp({ db, baseUrl, renderQR, staticDir, provider, sessionS
     })))
   })
 
+  // Only creation, personal history and the public QR route above are available to guests.
+  app.use('/api/urls', (req,res,next) => {
+    if (!res.locals.owner.userId) return res.sendStatus(403)
+    next()
+  })
+
   app.param('ownedId', async (req, res, next, id) => {
     if (!uuid.test(id)) return res.sendStatus(400)
     res.locals.link = await db.url.findUnique({where:{id,...res.locals.owner},select:fields})
@@ -89,7 +95,6 @@ export function createApp({ db, baseUrl, renderQR, staticDir, provider, sessionS
   })
 
   app.patch('/api/urls/:ownedId/settings', perMinute(20), express.json({limit:'16kb',inflate:false}), async (req,res) => {
-    if (!res.locals.owner.userId) return res.sendStatus(403)
     const body = req.body ?? {}
     const originalUrl = destination(body.originalUrl,base)
     if (!originalUrl) return res.sendStatus(400)

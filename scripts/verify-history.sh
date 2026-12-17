@@ -2,8 +2,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 project="qurlio-check-$(node -p 'crypto.randomUUID().slice(0,18)')"
-export QURLIO_PORT=18080 SUPABASE_URL= SUPABASE_PUBLISHABLE_KEY=
-compose() { docker compose -p "$project" -f compose.yaml "$@"; }
+export QURLIO_PORT=18080 INBOX_PORT=18081
+export LOCAL_TEST_SIGNING_KEY="$(node -p 'crypto.randomBytes(32).toString("hex")')"
+compose() { docker compose -p "$project" -f compose.yaml -f scripts/auth-test/compose.yaml "$@"; }
 browser() { agent-browser --session "$project" "$@"; }
 cleanup() {
   if [ "${started:-}" = yes ]; then browser close || true; fi
@@ -19,11 +20,43 @@ started=yes
 browser fill 'input[name=url]' https://example.org/guest-seed
 browser click 'form button.action'
 browser wait --fn '!!document.querySelector("dialog[open]")'
+browser wait --fn '!!document.querySelector("dialog a[download]") && !document.querySelector("#overview, input[name=alias], dialog section")'
+browser press Escape
+browser wait --fn '!!document.querySelector("article") && !document.querySelector("article button[title=ดูกราฟ], button[aria-label=เปรียบเทียบยอดเข้าชม]")'
+browser click '#privacy-note button'
+password="$(node -p '"Qr8!"+crypto.randomUUID()')"
+browser fill 'input[name=name]' Tester
+browser fill 'input[name=email]' history@qurlio.test
+browser fill 'input[name=password]' "$password"
+browser fill 'input[name=confirm]' "$password"
+browser click 'dialog button[type=submit]'
+browser wait --fn '!!document.querySelector("input[name=otp]")'
+otp="$(node --input-type=module <<'JS'
+const inbox='http://127.0.0.1:'+process.env.INBOX_PORT+'/api/v1/'
+for (let n=0;n<50;n++) {
+  const {messages}=await (await fetch(inbox+'messages')).json()
+  const item=messages.find(m=>m.To[0].Address==='history@qurlio.test')
+  if (item) {
+    const {HTML}=await (await fetch(inbox+'message/'+item.ID)).json()
+    const token=HTML.match(/>(\d{6})</)?.[1]
+    if (token) {process.stdout.write(token);process.exit(0)}
+  }
+  await new Promise(resolve=>setTimeout(resolve,200))
+}
+throw Error('Mailpit delivery timeout')
+JS
+)"
+browser fill 'input[name=otp]' "$otp"
+browser click 'dialog button[type=submit]'
+browser wait --fn '!!document.querySelector("#overview") && !document.querySelector("article")'
+browser fill 'input[name=url]' https://example.org/member-seed
+browser click 'form button.action'
+browser wait --fn '!!document.querySelector("dialog[open]")'
 compose exec -T db psql -U qurlio -d qurlio -v ON_ERROR_STOP=1 <<'SQL'
-INSERT INTO urls(original_url,short_code,created_at,guest_id)
+INSERT INTO urls(original_url,short_code,created_at,user_id)
 SELECT 'https://domain'||n||'.example.org/'||repeat('a',500),
        'code'||lpad(n::text,4,'0'), now()-n*interval '1 minute',
-       (SELECT guest_id FROM urls WHERE original_url='https://example.org/guest-seed')
+       (SELECT user_id FROM urls WHERE original_url='https://example.org/member-seed')
 FROM generate_series(1,1000) n;
 INSERT INTO click_events(url_id)
 SELECT id FROM urls CROSS JOIN generate_series(1,5) WHERE short_code='code0999';
@@ -68,6 +101,9 @@ browser press Enter
 browser wait --fn 'document.querySelector("[role=combobox]").value==="domain1.example.org"'
 browser click '#overview button[aria-pressed]:nth-child(3)'
 browser wait --fn 'document.querySelector("figcaption")?.textContent.includes("90 วัน")'
+browser click 'header summary'
+browser find role button click --name ออกจากระบบ
+browser wait --fn '!!document.querySelector("article") && !document.querySelector("#overview, input[name=alias]") && document.querySelector("article p")?.textContent.includes("guest-seed")'
 browser errors
 browser console
 browser network requests --status 400-599

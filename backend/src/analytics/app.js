@@ -39,13 +39,17 @@ export function createAnalyticsApp({ db, token }) {
     res.locals.owner = kind === 'user' ? {userId:id} : {guestId:id}
     next()
   })
+  app.get('/counts', async (req, res) => res.json(await store.counts(res.locals.owner)))
+  app.use((req,res,next) => {
+    if (!res.locals.owner.userId) return res.sendStatus(403)
+    next()
+  })
   app.post(['/compare','/times'], express.json({limit:'1kb'}), async (req,res) => {
     const times = req.path === '/times'
     const query = parseComparison(req.body ?? {}, times)
     if (!query) return res.sendStatus(400)
     res.json(await store[times ? 'times' : 'compare'](query,res.locals.owner))
   })
-  app.get('/counts', async (req, res) => res.json(await store.counts(res.locals.owner)))
   app.get(['/stats', '/stats/:id'], async (req, res) => {
     if (req.params.id && !uuid.test(req.params.id)) return res.sendStatus(400)
     res.json(await store.stats(req.params.id,res.locals.owner))

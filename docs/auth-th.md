@@ -99,6 +99,7 @@ SUPABASE_JWT_ALG=ES256
 
 - Browser เริ่มด้วย GET /api/auth/session ก่อนโหลดข้อมูล ใช้ cookie HttpOnly, SameSite=Lax และ Secure กับชื่อขึ้นต้น __Host- บน HTTPS เก็บเฉพาะรหัสสุ่มใน cookie บัญชี ฝั่ง DB เก็บ hash ของรหัสและ JWT/refresh token เข้ารหัสด้วยกุญแจที่สร้างจากรหัสสุ่ม ไม่บันทึกรหัสผ่านหรือ OTP
 - เมื่อจดจำการเข้าสู่ระบบ อายุสูงสุด 30 วัน หากไม่เลือก เป็น session cookie สูงสุด 24 ชั่วโมง รีเฟรช access token เมื่อมีคำขอและเหลือเวลาไม่เกิน 60 วินาที Session ที่หมดอายุใช้ต่อไม่ได้และล้างออกเมื่อออก session ใหม่ การออกจากระบบลบ session ปัจจุบัน การตั้งรหัสผ่านใหม่ล้าง session บัญชีนั้นใน Qurlio
+- Guest สร้างลิงก์แบบสุ่มและดูยอดคลิกในประวัติได้ การตั้งชื่อ แก้ไข กราฟ เปรียบเทียบและสถิติเชิงลึกตรวจสิทธิ์สมาชิกที่ API
 - Guest ใช้ cookie ลงนาม อายุไม่เกิน 24 ชั่วโมง ปิดเบราว์เซอร์หรือล้าง cookie อาจทำให้ประวัติหาย ลิงก์ยังใช้ได้และไม่โอนไปบัญชีใหม่โดยอัตโนมัติ GET /:code และ GET /api/urls/:id/qr เป็นสาธารณะ
 - POST JSON ที่ /api/auth/register, /login, /verify, /resend, /forgot, /reset, /profile, /password และ /logout ใช้ชื่อเส้นทางต่อท้าย /api/auth การยืนยันใช้ Supabase /verify โดยระบุ signup หรือ recovery เท่านั้น Recovery cookie ใช้ตั้งรหัสผ่านได้ครั้งเดียวภายใน 10 นาที ไม่เปิด Dashboard ส่วนตัว
 - จำกัดต่อ IP ต่อรอบ 60 วินาที แยกสมัคร 5, login 10, verify 10, resend และ forgot รวม 5, reset และเปลี่ยนรหัสผ่านรวม 5 ตัวนับอยู่ในหน่วยความจำของแต่ละ instance อาจเริ่มใหม่เมื่อ restart ผู้ใช้หลัง NAT และคำขอจากเซิร์ฟเวอร์เดียวกันอาจชนโควตา Supabase
@@ -106,7 +107,7 @@ SUPABASE_JWT_ALG=ES256
 ## 8. ตรวจสอบก่อน Deploy
 
 1. รัน `npm --prefix backend test`, `npm --prefix frontend test`, `npm --prefix frontend run build` และ `docker compose config --quiet`
-2. รัน `sh scripts/verify-history.sh` เพื่อทดสอบ Guest บน 18080 รวมประวัติ 1,000 แถว สคริปต์ล้างค่าตัวแปรเชื่อมต่อ Auth เฉพาะโปรเซสทดสอบ
+2. รัน `sh scripts/verify-history.sh` เพื่อทดสอบ Guest สมัครและยืนยันบัญชีทดสอบ ตรวจประวัติสมาชิก 1,000 แถวและออกจากระบบ ใช้ GoTrue ในเครื่องกับ Mailpit บนพอร์ต 18080 และ 18081
 3. รัน `sh scripts/verify-auth.sh` บนเครื่องที่มี Docker และ Node 24 ใช้พอร์ต 18125, 18126 และรอส่งรหัสใหม่ 61 วินาที สคริปต์สร้างโปรเจกต์สุ่มและลบเฉพาะทรัพยากรของโปรเจกต์ทดสอบเมื่อจบ Mailpit เปิดเฉพาะ loopback ชุด GoTrue ใช้ HS256 และคีย์ชั่วคราว ไม่ใช้คีย์ Production
 4. ตรวจ JWKS กับโปรเจกต์ทดสอบที่ใช้คีย์จริงและส่งอีเมลปลายทางทดสอบที่ได้รับอนุญาต โดยแยกจากการทดสอบ GoTrue ในเครื่องและ JWKS จำลอง ตรวจชื่อแอป โลโก้ การส่งซ้ำ สแปม การหมดอายุ และระยะเวลารับอีเมล
 5. ตรวจ Render มี Web Service เดียว plan free, autoDeployTrigger off, env ครบ, Site URL เป็น HTTPS, migration ตรง schema และมีแผนสำรองข้อมูล จากนั้นรออนุมัติก่อน Deploy และตรวจ /healthz, การแยกสองบัญชี และลิงก์สาธารณะหลังเปิดใช้จริง

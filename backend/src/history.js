@@ -49,5 +49,5 @@ export async function history(db, analytics, shorten, { q, sort, page, size, ids
   const { total, linkCount } = rows[0]
   const items = rows.filter(row => row.id).map(({ total, linkCount, ...link }) =>
     ({ ...link, shortUrl: shorten(link) }))
-  return { items, total, linkCount, qrCount, clickCount: Object.values(counts).reduce((a,b) => a+b, 0) }
+  return { items, total, linkCount, ...(owner.userId && {qrCount}), clickCount: Object.values(counts).reduce((a,b) => a+b, 0) }
 }

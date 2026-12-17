@@ -37,11 +37,33 @@ async function serviceRequest(server, url, options) {
   return new Response(response.status === 204 ? null : response.data, {status:response.status})
 }
 
-async function fixture(t, mode) {
+async function signIn(server, email='member@qurlio.test') {
+  const result = await send(server,'/api/auth/login',{email,password:crypto.randomUUID()},{Cookie:'fresh=1'})
+  assert.equal(result.status,200)
+  return result.headers['set-cookie'].at(-1).split(';')[0]
+}
+
+async function fixture(t, mode, member=true) {
   const pg = await migratedDatabase(t)
   const rows = async (sql, ...params) => (await pg.query(sql, params)).rows
   const fields = 'id, alias, created_at AS "createdAt", original_url AS "originalUrl", short_code AS "shortCode"'
+  const sessions = new Map(), identities = new Map()
+  const provider = {
+    call: async (path, body) => {
+      if (path==='/settings') return {mailer_autoconfirm:false}
+      assert.equal(path,'/token?grant_type=password')
+      const id=crypto.randomUUID()
+      identities.set(id,body.email)
+      return {user:{id,email:body.email,email_confirmed_at:new Date()},access_token:id,refresh_token:'fixture'}
+    },
+    verify: async sub=>({sub,email:identities.get(sub),exp:Date.now()/1000+600})
+  }
   const db = {
+    authSession:{
+      create:({data})=>sessions.set(data.id,data),
+      findUnique:({where})=>sessions.get(where.id),
+      deleteMany:({where})=>sessions.delete(where.id)
+    },
     url: {
       create: async ({ data }) => (await rows(
         'INSERT INTO urls(original_url,short_code,alias,user_id,guest_id) VALUES ($1,$2,$3,$4,$5) RETURNING ' + fields,
@@ -49,9 +71,9 @@ async function fixture(t, mode) {
       update: async ({ where, data }) => rows('UPDATE urls SET alias=$1 WHERE id=$2', data.alias, where.id),
       findUnique: async ({ where }) => (await rows(
         'SELECT ' + fields + ' FROM urls WHERE ' + (where.id ? 'id' : 'short_code') + '=$1' +
-          (where.guestId ? ' AND guest_id=$2' : ''),
-        where.id ?? where.shortCode,...(where.guestId ? [where.guestId] : [])))[0],
-      findMany: async ({where}) => rows('SELECT ' + fields + ' FROM urls WHERE guest_id=$1',where.guestId)
+          (where.guestId ? ' AND guest_id=$2' : where.userId ? ' AND user_id=$2' : ''),
+        where.id ?? where.shortCode,...(where.guestId || where.userId ? [where.guestId ?? where.userId] : [])))[0],
+      findMany: async ({where}) => rows('SELECT ' + fields + ' FROM urls WHERE '+(where.guestId?'guest_id':'user_id')+'=$1',where.guestId ?? where.userId)
     },
     clickEvent: {
       create: ({ data }) => rows('INSERT INTO click_events(url_id,source,device,browser) VALUES ($1,$2,$3,$4)', data.urlId, data.source,data.device,data.browser),
@@ -66,8 +88,9 @@ async function fixture(t, mode) {
     ? analyticsClient('http://analytics-service:3001', token, serviceRequest.bind(null, service))
     : undefined
   const server = createServer(createApp({
-    db, analytics, baseUrl: 'https://short.example', renderQR: url => QRCode.toBuffer(url)
+    db, provider, analytics, baseUrl: 'https://short.example', renderQR: url => QRCode.toBuffer(url)
   }))
+  if (member) cookies.set(server,await signIn(server))
   return {server,rows}
 }
 
@@ -113,6 +136,14 @@ test('analytics rejects unauthenticated requests and malformed events', async ()
   assert.throws(() => createAnalyticsApp({ db: {} }), /token/)
 })
 
+test('internal analytics refuses guest reports even with valid service authentication', async () => {
+  const server = createServer(createAnalyticsApp({db:{},token:'test-only'}))
+  const headers = {Authorization:'Bearer test-only','X-Qurlio-Owner':'guest:'+crypto.randomUUID()}
+  for (const path of ['/stats','/stats/'+crypto.randomUUID(),'/compare','/times']) {
+    assert.equal((await send(server,path,path.startsWith('/stats')?undefined:{},headers)).status,403)
+  }
+})
+
 test('unavailable analytics does not block redirects or invent zero totals', async () => {
   const link = { id:'sample', originalUrl:'https://example.org/', shortCode:'abcdefgh' }
   const db = { url: { findUnique: () => link, findMany: () => [link] } }
@@ -124,7 +155,7 @@ test('unavailable analytics does not block redirects or invent zero totals', asy
   assert.equal(redirect.status, 302)
   assert.equal(redirect.headers.location, link.originalUrl)
   assert.equal((await send(server, '/api/urls')).status, 503)
-  assert.equal((await send(server, '/api/urls/stats')).status, 503)
+  assert.equal((await send(server, '/api/urls/stats')).status, 403)
 })
 
 test('creation limit applies before writes and resets independently of other visitors', async t => {
@@ -186,12 +217,12 @@ test('reads and redirects use separate budgets and stop before database access',
 test('1,000 URLs: server search, sorting, paging, recents and alias edits across services', {timeout:30000}, async t => {
   const {server,rows} = await fixture(t,'split')
   await send(server,'/api/urls',{originalUrl:'https://example.org'})
-  const [{guest_id}] = await rows('DELETE FROM urls RETURNING guest_id')
-  await rows(`INSERT INTO urls(original_url, short_code, created_at, alias,guest_id)
+  const [{user_id}] = await rows('DELETE FROM urls RETURNING user_id')
+  await rows(`INSERT INTO urls(original_url, short_code, created_at, alias,user_id)
     SELECT 'https://domain'||n||'.example.org/item/'||n, 'code'||lpad(n::text,4,'0'),
       '2026-01-01'::timestamptz + n * interval '1 minute',
       CASE WHEN n=1 THEN 'ทดสอบ 100%_A' WHEN n<=60 THEN 'Campaign' END,$1
-    FROM generate_series(1,1000) n`,guest_id)
+    FROM generate_series(1,1000) n`,user_id)
   await rows(`INSERT INTO click_events(url_id)
     SELECT id FROM urls CROSS JOIN generate_series(1,5) n
     WHERE short_code='code0001' OR (short_code='code0500' AND n=1)`)
@@ -243,7 +274,7 @@ test('1,000 URLs: server search, sorting, paging, recents and alias edits across
 })
 
 test('guest sessions isolate links, scoped metrics and edits while redirects and QR stay public', async t => {
-  const {server,rows} = await fixture(t,'split')
+  const {server,rows} = await fixture(t,'split',false)
   const path = '/api/urls'
   const originalUrl = 'https://example.org/'
   const created = await send(server,path,{originalUrl,userId:crypto.randomUUID()})
@@ -255,12 +286,24 @@ test('guest sessions isolate links, scoped metrics and edits while redirects and
   await send(server,'/'+link.shortCode)
   const other = {Cookie:'q_guest=invalid'}
   assert.deepEqual(JSON.parse((await send(server,path,undefined,other)).data),[])
-  assert.equal((await send(server,path+'/'+link.id+'/stats',undefined,other)).status,404)
-  assert.equal((await send(server,path+'/'+link.id,{alias:'other'},other,undefined,'PATCH')).status,404)
+  assert.equal((await send(server,path+'/'+link.id+'/stats',undefined,other)).status,403)
+  assert.equal((await send(server,path+'/'+link.id,{alias:'other'},other,undefined,'PATCH')).status,403)
   assert.equal((await send(server,path+'/'+link.id+'/qr',undefined,other)).status,200)
   const cookie = created.headers['set-cookie'][0].split(';')[0]
   const page = JSON.parse((await send(server,path+'?size=10',undefined,{Cookie:cookie})).data)
   assert.deepEqual([page.total,page.linkCount,page.clickCount],[1,1,1])
+  assert.equal(page.qrCount,undefined)
+  const own = path+'/'+link.id
+  for (const route of [path+'/stats',own+'/stats',own+'/times?days=7',path+'/compare?ids='+link.id+'&days=7']) {
+    assert.equal((await send(server,route,undefined,{Cookie:cookie})).status,403)
+  }
+  for (const route of [own,own+'/settings']) {
+    assert.equal((await send(server,route,{alias:'private'},{Cookie:cookie},undefined,'PATCH')).status,403)
+  }
+  for (const option of [{alias:'private'},{customCode:'guest'},{maxVisits:1},{expiresAt:'2099-01-01T00:00:00.000Z'}]) {
+    assert.equal((await send(server,path,{originalUrl,...option},{Cookie:cookie})).status,403)
+  }
+  assert.equal((await send(server,path+'/stats',undefined,{Cookie:cookie,'X-Qurlio-Account':crypto.randomUUID()})).status,401)
 })
 
 for (const mode of ['standalone','split']) {
@@ -275,7 +318,7 @@ for (const mode of ['standalone','split']) {
     for (const bad of [url(ids),url([]),url(['oops']),url([ids[0],ids[0]]),url([ids[0]],8),path+'&source=unknown',path+'&source=fake',path+'&before=invalid']) {
       assert.equal((await send(server,bad)).status,400)
     }
-    const other={Cookie:'other=1'}
+    const other={Cookie:await signIn(server,'other@qurlio.test')}
     for (const route of [url(ids.slice(0,2)),path]) assert.equal((await send(server,route,undefined,other)).status,404)
     const code=links[0].shortCode
     assert.equal((await send(server,'/'+code+'?source=qr')).status,302)

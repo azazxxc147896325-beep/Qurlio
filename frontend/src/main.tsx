@@ -25,7 +25,7 @@ function App(props:AccountProps) {
   const refresh = useCallback(() => reload(value=>value+1), [])
   useEffect(() => {
     if (!data) return
-    setSummary({linkCount:data.linkCount,clickCount:data.clickCount,qrCount:data.qrCount})
+    if (data.qrCount !== undefined) setSummary({linkCount:data.linkCount,clickCount:data.clickCount,qrCount:data.qrCount})
     if (filter.page>1 && !data.items.length) {
       update(prev=>({...prev,page:Math.max(1,Math.ceil(data.total/prev.size))}))
     }
@@ -53,7 +53,7 @@ function App(props:AccountProps) {
     const form = event.currentTarget
     const fields = new FormData(form)
     const originalUrl = String(fields.get('url')).trim()
-    const alias = String(fields.get('alias')).trim()
+    const alias = String(fields.get('alias') ?? '').trim()
     setBusy(true)
     setError('')
     try {
@@ -88,9 +88,9 @@ function App(props:AccountProps) {
           <label className="flex min-w-0 grow items-center gap-3 pl-3 text-slate-500">
             <Link2/><input name="url" type="url" required maxLength={4096} aria-describedby="privacy-note" pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" title="ใช้ http:// หรือ https://" placeholder="วาง URL ที่ต้องการย่อ" aria-label="URL ที่ต้องการย่อ" className="h-12 min-w-0 grow text-slate-900" readOnly={busy}/>
           </label>
-          <label className="flex min-w-0 items-center gap-2 border-t border-slate-200 px-3 text-slate-500 sm:w-48 sm:border-t-0 sm:border-l">
+          {props.user && <label className="flex min-w-0 items-center gap-2 border-t border-slate-200 px-3 text-slate-500 sm:w-48 sm:border-t-0 sm:border-l">
             <Tag size={17} className="shrink-0"/><input name="alias" maxLength={80} aria-label="ชื่อเล่นลิงก์ (ไม่บังคับ)" placeholder="ชื่อเล่น (ไม่บังคับ)" className="h-11 min-w-0 grow text-slate-900" readOnly={busy}/>
-          </label>
+          </label>}
           <button className="action shrink-0" disabled={busy}>{busy ? 'กำลังสร้าง…' : 'ย่อลิงก์'}<ArrowRight/></button>
           </div>
           {props.user && <details className="mt-3">
@@ -99,20 +99,20 @@ function App(props:AccountProps) {
           </details>}
         </form>
         <p id="privacy-note" className="mt-3 max-w-2xl text-sm text-white">{props.user ? 'ประวัติเป็นของคุณเท่านั้น ผู้ที่มีลิงก์สั้นเปิดปลายทางได้' :
-          <>ประวัติผู้เยี่ยมชมอยู่ในเบราว์เซอร์นี้สูงสุด 24 ชม. <button className="font-semibold underline underline-offset-2" onClick={()=>props.open('register')}>สมัครสมาชิก</button> เพื่อเก็บลิงก์ที่สร้างหลังเข้าสู่ระบบ</>}</p>
+          <>ประวัติผู้เยี่ยมชมอยู่ในเบราว์เซอร์นี้สูงสุด 24 ชม. <button className="font-semibold underline underline-offset-2" onClick={()=>props.open('register')}>สมัครสมาชิก</button> เพื่อเก็บลิงก์ใหม่ ตั้งชื่อ และดูสถิติเชิงลึก</>}</p>
         {error && <p role="alert" className="mt-3">{error}</p>}
       </section>
-      <Overview days={days} setDays={setDays} summary={summary} selected={selected} choose={choose} revision={revision} edits={edits}/>
+      {props.user && <Overview days={days} setDays={setDays} summary={summary} selected={selected} choose={choose} revision={revision} edits={edits}/>}
       <History member={!!props.user} compare={()=>setCompare(true)} filter={filter} update={update} data={data} error={failed} refresh={refresh}
         chart={showChart} details={link=>select({link,created:false})}
         saved={link=>{
           if (link.id===selected?.id) setSelected(link)
           bumpEdits(n=>n+1)
         }}/>
-      {compare && <Suspense fallback={<p role="status">กำลังเปิดหน้าเปรียบเทียบ…</p>}>
+      {props.user && compare && <Suspense fallback={<p role="status">กำลังเปิดหน้าเปรียบเทียบ…</p>}>
         <CompareDialog initial={selected} period={days} revision={revision+edits} close={()=>setCompare(false)}/>
       </Suspense>}
-      {selection && <Details {...selection} close={()=>select(undefined)}/>}
+      {selection && <Details member={!!props.user} {...selection} close={()=>select(undefined)}/>}
     </main>
   </>
 }
