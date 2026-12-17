@@ -7,7 +7,8 @@ export type Link = {
   createdAt: string
   clicks: number
 }
-export type Page = { items: Link[], total: number, linkCount: number, clickCount: number }
+export type Summary = { linkCount: number, clickCount: number, qrCount: number }
+export type Page = Summary & { items: Link[], total: number }
 export const titleOf = (link: Link) => link.alias || new URL(link.originalUrl).hostname
 
 export type Stats = { total: number, daily: { day: string, clicks: number }[] }

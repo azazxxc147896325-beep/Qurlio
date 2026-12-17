@@ -1,6 +1,6 @@
 import { Favicon } from './Favicon'
 import { useState } from 'react'
-import { ChartNoAxesColumn, ChevronLeft, ChevronRight, Link2, Pencil, QrCode, Search } from 'lucide-react'
+import { ChartNoAxesCombined, ChartNoAxesColumn, ChevronLeft, ChevronRight, Link2, Pencil, QrCode, Search } from 'lucide-react'
 import { titleOf, type Link, type Page } from './api'
 import { CopyButton } from './Details'
 import { AliasEditor } from './AliasEditor'
@@ -13,16 +13,18 @@ type Props = {
   update:(filter:typeof initialFilter)=>void
   data?:Page
   error?:boolean
+  compare:()=>void
   refresh:()=>void
   chart:(link:Link)=>void
   details:(link:Link)=>void
   saved:(link:Link)=>void
 }
 
-export function History({filter,update,data,error,refresh,chart,details,saved}:Props) {
+export function History({compare,filter,update,data,error,refresh,chart,details,saved}:Props) {
   const [editing, edit] = useState<Link>()
   const {page,size,query,sort} = filter
   const pages = Math.ceil((data?.total ?? 0)/size)
+  const firstPage = Math.max(1, Math.min(page - 1, pages - 2))
   function change(values:Partial<typeof filter>) {
     update({...filter, page:1, ...values})
   }
@@ -30,14 +32,18 @@ export function History({filter,update,data,error,refresh,chart,details,saved}:P
     <div className="mb-4 flex flex-wrap items-center gap-3">
       <h2 id="history-title">ประวัติลิงก์</h2>
       <span role="status" className="text-sm text-slate-600">{data && data.total.toLocaleString()+' รายการ'}</span>
-      <label className="field flex w-full items-center gap-2 bg-white text-slate-500 sm:ml-auto sm:w-64">
-        <Search size={17}/><input name="search" type="search" maxLength={4096} aria-label="ค้นหาประวัติลิงก์" placeholder="ค้นหาชื่อ URL หรือรหัส" value={query}
-          onChange={e=>change({query:e.target.value})} className="min-w-0 grow text-slate-900"/>
-      </label>
-      <select name="sort" aria-label="เรียงลำดับลิงก์" value={sort} onChange={e=>change({sort:e.target.value})} className="field bg-white">
-        <option value="newest">ใหม่ที่สุด</option><option value="oldest">เก่าที่สุด</option>
-        <option value="most">ยอดคลิกมากที่สุด</option><option value="least">ยอดคลิกน้อยที่สุด</option>
-      </select>
+      <div className="flex w-full flex-wrap items-center gap-2 lg:ml-auto lg:w-auto">
+        <label className="field flex min-w-0 flex-1 items-center gap-2 bg-white text-slate-500 lg:w-64 lg:flex-none">
+          <Search size={17}/><input name="search" type="search" maxLength={4096} aria-label="ค้นหาประวัติลิงก์" placeholder="ค้นหาชื่อ URL หรือรหัส" value={query}
+            onChange={e=>change({query:e.target.value})} className="min-w-0 grow text-slate-900"/>
+        </label>
+        <button className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-semibold text-blue-700 hover:bg-blue-100"
+          aria-haspopup="dialog" aria-label="เปรียบเทียบยอดเข้าชม" onClick={compare}><ChartNoAxesCombined size={18}/><span>เปรียบเทียบ<span className="hidden sm:inline">ยอดเข้าชม</span></span></button>
+        <select name="sort" aria-label="เรียงลำดับลิงก์" value={sort} onChange={e=>change({sort:e.target.value})} className="field w-full bg-white sm:w-auto">
+          <option value="newest">ใหม่ที่สุด</option><option value="oldest">เก่าที่สุด</option>
+          <option value="most">ยอดคลิกมากที่สุด</option><option value="least">ยอดคลิกน้อยที่สุด</option>
+        </select>
+      </div>
     </div>
     <div className="panel">
       {error ? <p role="alert" className="p-5 text-center text-red-800">โหลดประวัติไม่สำเร็จ <button className="underline" onClick={refresh}>ลองอีกครั้ง</button></p>
@@ -75,16 +81,24 @@ export function History({filter,update,data,error,refresh,chart,details,saved}:P
             {[10,25,50].map(n=><option key={n}>{n}</option>)}
           </select> รายการต่อหน้า
         </label>
-        <div className="flex items-center gap-2">
-          <button className="icon disabled:cursor-default" aria-label="หน้าก่อนหน้า" disabled={!data || page<=1} onClick={()=>change({page:page-1})}><ChevronLeft/></button>
-          <label>หน้า <input key={page} name="page" aria-label="ไปหน้าที่" type="number" className="w-16 rounded-lg border border-slate-200 py-2 text-center" min={1} max={pages||1} defaultValue={page} disabled={!pages}
-            onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
-            onBlur={e=>{
-              const n=e.currentTarget.valueAsNumber
-              if (Number.isInteger(n) && n>=1 && n<=pages && n!==page) change({page:n})
-              else e.currentTarget.value=String(page)
-            }}/> / {data?Math.max(1,pages):'–'}</label>
-          <button className="icon disabled:cursor-default" aria-label="หน้าถัดไป" disabled={page>=pages} onClick={()=>change({page:page+1})}><ChevronRight/></button>
+        <div className="flex w-full flex-wrap items-center justify-center gap-3 tabular-nums sm:w-auto">
+          <div className="flex items-center gap-1.5">
+            <button className="page-button" aria-label="หน้าก่อนหน้า" disabled={!data || page<=1} onClick={()=>change({page:page-1})}><ChevronLeft size={18}/></button>
+            {Array.from({length:Math.min(3,pages)}, (_,i)=>firstPage+i).map(n=>
+              <button key={n} className="page-button" aria-label={`หน้า ${n}`} aria-current={page===n?'page':undefined}
+                onClick={()=>change({page:n})}>{n}</button>
+            )}
+            <button className="page-button" aria-label="หน้าถัดไป" disabled={page>=pages} onClick={()=>change({page:page+1})}><ChevronRight size={18}/></button>
+          </div>
+          {pages>3 && <label className="flex items-center gap-2">ไปหน้า
+            <input key={page} name="page" aria-label="ไปหน้าที่" type="number" inputMode="numeric" className="page-input h-10 w-16 rounded-xl border border-slate-200 text-center" min={1} max={pages} defaultValue={page}
+              onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
+              onBlur={e=>{
+                const n=e.currentTarget.valueAsNumber
+                if (Number.isInteger(n) && n>=1 && n<=pages && n!==page) change({page:n})
+                else e.currentTarget.value=String(page)
+              }}/> จาก {pages}
+          </label>}
         </div>
       </nav>
     </div>

@@ -9,11 +9,14 @@ export function analyticsStore(db) {
     },
     async counts(owner) {
       const rows = await db.$queryRaw`
-        SELECT url_id, count(*)::int AS clicks
+        SELECT url_id, count(*)::int AS clicks, count(*) FILTER (WHERE c.source='qr')::int AS qr
         FROM click_events c JOIN urls u ON u.id=c.url_id
         WHERE u.user_id=${owner.userId ?? null}::uuid OR u.guest_id=${owner.guestId ?? null}::uuid
         GROUP BY url_id`
-      return Object.fromEntries(rows.map(row => [row.url_id, row.clicks]))
+      return {
+        counts: Object.fromEntries(rows.map(row => [row.url_id, row.clicks])),
+        qrCount: rows.reduce((sum,row) => sum + row.qr, 0)
+      }
     },
     async stats(linkId = null, owner) {
       const daily = await db.$queryRaw`

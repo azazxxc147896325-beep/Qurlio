@@ -1,10 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Link2, MousePointerClick } from 'lucide-react'
-import { ChartNoAxesCombined } from 'lucide-react'
+import { Link2, MousePointerClick, QrCode } from 'lucide-react'
 import { LinkPicker, type Selection } from './LinkPicker'
-import { api, type Stats } from './api'
+import { api, type Stats, type Summary } from './api'
 
-const CompareDialog = lazy(() => import('./CompareDialog'))
 const ClickChart = lazy(() => import('./ClickChart'))
 
 function Trend({ revision, id, days }: {revision: number, id?: string, days: number}) {
@@ -24,28 +22,31 @@ function Trend({ revision, id, days }: {revision: number, id?: string, days: num
   </Suspense>
 }
 
-export function Overview({summary,selected,choose,revision,edits}: Selection & {edits:number,summary?:{linkCount:number, clickCount:number}}) {
-  const [days, setDays] = useState(7)
-  const [compare,setCompare] = useState(false)
+export function Overview({summary,selected,choose,revision,edits,days,setDays}: Selection & {days:number,setDays:(days:number)=>void,edits:number,summary?:Summary}) {
   const counts = [
-    {label:'ลิงก์ทั้งหมด', icon:Link2, value:summary?.linkCount, color:'bg-blue-50 text-blue-700'},
-    {label:'คลิกรวมทุกลิงก์', icon:MousePointerClick, value:summary?.clickCount, color:'bg-teal-50 text-teal-700'}
+    {label:'ลิงก์ทั้งหมด', icon:Link2, value:summary?.linkCount, color:'bg-blue-100 text-blue-700'},
+    {label:'คลิกรวมทุกลิงก์', icon:MousePointerClick, value:summary?.clickCount, color:'bg-teal-100 text-teal-800'},
+    {label:'เปิดผ่าน QR', icon:QrCode, value:summary?.qrCount, color:'bg-violet-100 text-violet-700'}
   ]
-  return <section id="overview" tabIndex={-1} aria-label="ภาพรวม" className="scroll-mt-4 panel mt-6 grid grid-cols-2 lg:grid-cols-[1fr_4fr] lg:grid-rows-2">
-    {counts.map(({label,icon:Icon,value,color}) => <div key={label} className="flex flex-col justify-center p-4 first:border-r border-slate-200 lg:first:border-r-0 lg:first:border-b sm:p-6">
-      <span className={'mb-3 grid size-10 place-items-center rounded-xl '+color}><Icon size={21}/></span>
-      <span className="text-sm text-slate-600">{label}</span>
-      <strong className="mt-1 text-3xl tabular-nums">{value?.toLocaleString() ?? '–'}</strong>
-    </div>)}
-    <div className="col-span-2 flex min-h-44 min-w-0 flex-col border-t border-slate-200 p-4 sm:px-6 lg:col-start-2 lg:col-span-1 lg:row-start-1 lg:row-span-2 lg:border-t-0 lg:border-l">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+  return <section id="overview" tabIndex={-1} aria-label="ภาพรวม" className="scroll-mt-4 panel mt-6">
+    <dl className="grid grid-cols-3 divide-x divide-slate-200 rounded-t-2xl border-b border-slate-200 bg-linear-to-r from-blue-50/60 via-white to-violet-50/50 py-4 sm:py-5">
+      {counts.map(({label,icon:Icon,value,color}) => <div key={label} className="grid min-w-0 grid-rows-[1fr_auto] justify-items-center gap-1 px-1 text-center sm:relative sm:justify-items-start sm:pl-20 sm:text-left lg:pl-24">
+        <dt className="flex flex-col items-center gap-2 text-xs font-medium text-slate-600 sm:text-sm">
+          <span className={'grid size-9 place-items-center rounded-xl sm:absolute sm:top-1/2 sm:left-5 sm:size-12 sm:-translate-y-1/2 lg:left-8 '+color}><Icon size={21} aria-hidden="true"/></span>
+          {label}
+        </dt>
+        <dd className="max-w-full text-xl font-bold tabular-nums text-slate-900 sm:text-3xl [overflow-wrap:anywhere]">{value?.toLocaleString() ?? '–'}</dd>
+      </div>)}
+    </dl>
+    <div className="flex min-h-44 min-w-0 flex-col p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="trend-title">แนวโน้มยอดคลิก</h2>
-        <button className="flex min-h-10 items-center gap-1.5 rounded-xl bg-blue-50 px-3 text-sm font-semibold text-blue-700 hover:bg-blue-100"
-          aria-haspopup="dialog" onClick={()=>setCompare(true)}><ChartNoAxesCombined size={17}/>เปรียบเทียบยอดเข้าชม</button>
-        <LinkPicker selected={selected} choose={choose} revision={revision+edits}/>
-        <div role="group" aria-label="ระยะเวลาย้อนหลัง" className="flex gap-1 rounded-xl bg-slate-100 p-1">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 md:ml-auto md:w-auto">
+          <LinkPicker selected={selected} choose={choose} revision={revision+edits}/>
+          <div role="group" aria-label="ระยะเวลาย้อนหลัง" className="flex gap-1 rounded-xl bg-slate-100 p-1">
           {[7,30,90].map(n => <button key={n} aria-pressed={days===n} onClick={()=>setDays(n)}
             className="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 aria-pressed:bg-white aria-pressed:text-blue-700 aria-pressed:shadow-sm">{n} วัน</button>)}
+          </div>
         </div>
       </div>
       {selected && <div className="mt-2 flex items-center justify-between gap-2 text-sm">
@@ -55,8 +56,5 @@ export function Overview({summary,selected,choose,revision,edits}: Selection & {
       {summary?.linkCount===0 ? <p className="my-auto text-sm text-slate-600">สร้างลิงก์แรกเพื่อดูแนวโน้มยอดคลิก</p>
         : <Trend key={selected?.id ?? 'all'} revision={revision} id={selected?.id} days={days}/>}
     </div>
-    {compare && <Suspense fallback={<p role="status">กำลังเปิดหน้าเปรียบเทียบ…</p>}>
-      <CompareDialog initial={selected} period={days} revision={revision+edits} close={()=>setCompare(false)}/>
-    </Suspense>}
   </section>
 }

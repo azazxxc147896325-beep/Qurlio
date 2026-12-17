@@ -63,7 +63,7 @@ export function createApp({ db, baseUrl, renderQR, staticDir, provider, sessionS
       return res.json(await history(db, analytics, shorten, options,res.locals.owner))
     }
     const links = await db.url.findMany({where:res.locals.owner, select:fields, orderBy: { createdAt: 'desc' } })
-    const counts = links.length ? await analytics.counts(res.locals.owner) : {}
+    const {counts} = links.length ? await analytics.counts(res.locals.owner) : {counts:{}}
     res.json(links.map(link => ({
       ...link, shortUrl: shorten(link), clicks: counts[link.id] ?? 0
     })))

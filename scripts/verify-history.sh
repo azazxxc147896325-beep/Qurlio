@@ -43,6 +43,8 @@ browser select 'select[name=pageSize]' 25
 browser wait --fn 'document.querySelectorAll("article").length===25 && document.querySelectorAll("article canvas").length===25'
 browser click 'button[aria-label=หน้าถัดไป]'
 browser wait --fn 'document.querySelector("article a")?.href.endsWith("code0025")'
+browser click 'button[aria-label="หน้า 3"]'
+browser wait --fn 'document.querySelector("button[aria-current=page]")?.textContent==="3" && document.querySelector("article a")?.href.endsWith("code0050")'
 browser select 'select[name=sort]' most
 browser wait --fn 'document.querySelector("article a")?.href.endsWith("code0999")'
 browser fill 'input[name=search]' code0999

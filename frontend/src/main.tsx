@@ -1,7 +1,7 @@
-import { useEffect, useCallback, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useCallback, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowRight, Link2, RefreshCw, Tag } from 'lucide-react'
-import { save, ApiError, type Link } from './api'
+import { save, ApiError, type Link, type Summary } from './api'
 import { History, initialFilter } from './History'
 import { remember } from './recents'
 import { usePage } from './usePage'
@@ -10,17 +10,21 @@ import { Overview } from './Overview'
 import { Account, SessionGate, type AccountProps } from './Account'
 import './style.css'
 
+const CompareDialog = lazy(() => import('./CompareDialog'))
+
 function App(props:AccountProps) {
+  const [days, setDays] = useState(7)
+  const [compare,setCompare] = useState(false)
   const [filter, update] = useState(initialFilter)
   const [revision, reload] = useState(0)
   const [edits, bumpEdits] = useState(0)
   const [selected, setSelected] = useState<Link>()
-  const [summary, setSummary] = useState<{linkCount:number,clickCount:number}>()
+  const [summary, setSummary] = useState<Summary>()
   const { data, loading, error:failed } = usePage({...filter, revision:revision+edits})
   const refresh = useCallback(() => reload(value=>value+1), [])
   useEffect(() => {
     if (!data) return
-    setSummary({linkCount:data.linkCount,clickCount:data.clickCount})
+    setSummary({linkCount:data.linkCount,clickCount:data.clickCount,qrCount:data.qrCount})
     if (filter.page>1 && !data.items.length) {
       update(prev=>({...prev,page:Math.max(1,Math.ceil(data.total/prev.size))}))
     }
@@ -90,13 +94,16 @@ function App(props:AccountProps) {
           <>ประวัติผู้เยี่ยมชมอยู่ในเบราว์เซอร์นี้สูงสุด 24 ชม. <button className="font-semibold underline underline-offset-2" onClick={()=>props.open('register')}>สมัครสมาชิก</button> เพื่อเก็บลิงก์ที่สร้างหลังเข้าสู่ระบบ</>}</p>
         {error && <p role="alert" className="mt-3">{error}</p>}
       </section>
-      <Overview summary={summary} selected={selected} choose={choose} revision={revision} edits={edits}/>
-      <History filter={filter} update={update} data={data} error={failed} refresh={refresh}
+      <Overview days={days} setDays={setDays} summary={summary} selected={selected} choose={choose} revision={revision} edits={edits}/>
+      <History compare={()=>setCompare(true)} filter={filter} update={update} data={data} error={failed} refresh={refresh}
         chart={showChart} details={link=>select({link,created:false})}
         saved={link=>{
           if (link.id===selected?.id) setSelected(link)
           bumpEdits(n=>n+1)
         }}/>
+      {compare && <Suspense fallback={<p role="status">กำลังเปิดหน้าเปรียบเทียบ…</p>}>
+        <CompareDialog initial={selected} period={days} revision={revision+edits} close={()=>setCompare(false)}/>
+      </Suspense>}
       {selection && <Details {...selection} close={()=>select(undefined)}/>}
     </main>
   </>

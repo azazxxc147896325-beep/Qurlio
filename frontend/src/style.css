@@ -3,7 +3,7 @@ body { background:#f6f8fc; color:#162644; font-family:system-ui,"Thonburi",sans-
 .wrap { width:min(1080px,92%); margin:auto }
 h2 { font-size:1.25rem; font-weight:700 }
 .panel { @apply rounded-2xl border border-slate-200 bg-white shadow-sm }
-.trend-title { font-size:1rem }
+.trend-title { font-size:1.125rem }
 .history-row { grid-template-columns:minmax(0,1fr) 8rem 7rem 5.25rem; align-items:center; gap:.75rem; padding:1rem }
 @media(min-width:768px){
   .history-row { padding:1rem 1.5rem }
@@ -21,6 +21,23 @@ button:disabled { cursor:wait; opacity:.65 }
 }
 .field { @apply min-h-11 max-w-full rounded-xl border border-slate-200 px-3 py-2 text-sm }
 .field:focus-within { border-color:#2563eb }
+select.field {
+  @apply cursor-pointer appearance-none bg-white pr-10 hover:border-slate-300;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right .75rem center;
+}
+@media (forced-colors:active) {
+  select.field { appearance:auto; background-image:none; padding-right:.75rem }
+}
+.page-button {
+  @apply grid h-10 min-w-10 place-items-center rounded-xl border border-slate-200 bg-white px-2 font-medium transition-colors;
+}
+.page-button:enabled:hover { @apply border-blue-200 bg-blue-50 text-blue-700 }
+.page-button[aria-current="page"] { @apply border-blue-600 bg-blue-600 text-white }
+.page-button:disabled { @apply cursor-default bg-slate-50 text-slate-400 opacity-100 }
+.page-input { appearance:textfield }
+.page-input::-webkit-inner-spin-button,.page-input::-webkit-outer-spin-button { appearance:none; margin:0 }
 .picker-pop { width:min(24rem,100%); left:0 }
 .picker-heading { @apply px-3 pt-3 pb-1 text-xs font-medium text-slate-500 }
 .picker-option { @apply flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2.5 aria-selected:text-blue-700 }
@@ -32,7 +49,8 @@ button:disabled { cursor:wait; opacity:.65 }
 }
 @media(max-width:639px) {
   .history-row time { flex-basis:100% }
-  .trend-title { width:100% }
+  #overview [role="group"] { width:100% }
+  #overview [role="group"] button { flex:1 }
 }
 
 .auth-dialog { @apply m-auto max-h-[92dvh] w-[min(92vw,420px)] rounded-3xl p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/45 sm:p-7 }

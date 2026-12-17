@@ -11,7 +11,7 @@ export function parsePage({ q = '', sort = 'newest', page = '1', size = '10', re
 }
 
 export async function history(db, analytics, shorten, { q, sort, page, size, ids }, owner) {
-  const counts = await analytics.counts(owner)
+  const {counts, qrCount} = await analytics.counts(owner)
   const shortBase = shorten({shortCode:''})
   const terms = [...new Set([q, encodeURI(q), encodeURIComponent(q)])]
   const rows = await db.$queryRaw`
@@ -48,5 +48,5 @@ export async function history(db, analytics, shorten, { q, sort, page, size, ids
   const { total, linkCount } = rows[0]
   const items = rows.filter(row => row.id).map(({ total, linkCount, ...link }) =>
     ({ ...link, shortUrl: shorten(link) }))
-  return { items, total, linkCount, clickCount: Object.values(counts).reduce((a,b) => a+b, 0) }
+  return { items, total, linkCount, qrCount, clickCount: Object.values(counts).reduce((a,b) => a+b, 0) }
 }
