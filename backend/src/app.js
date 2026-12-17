@@ -6,7 +6,8 @@ import express from 'express'
 import { analyticsStore } from './analytics/store.js'
 import { securityHeaders, perMinute } from './security.js'
 import { parsePage, history } from './history.js'
-import { createLink, visit, normalizeAlias } from './links.js'
+import { classify, parseControls } from './controls.js'
+import { createLink, visit, normalizeAlias, destination } from './links.js'
 
 export function createApp({ db, baseUrl, renderQR, staticDir, provider, sessionSecret, proxyHops = 0, analytics = analyticsStore(db) }) {
   const app = express()
@@ -41,7 +42,7 @@ export function createApp({ db, baseUrl, renderQR, staticDir, provider, sessionS
 
   const session = sessions(db,provider,base.protocol === 'https:',sessionSecret)
   app.use('/api/auth', authRouter(db,provider,session))
-  const fields = {id:true,shortCode:true,alias:true,originalUrl:true,createdAt:true}
+  const fields = {id:true,shortCode:true,alias:true,originalUrl:true,createdAt:true,expiresAt:true,maxVisits:true,quotaUsed:true}
   app.use('/api/urls',async (req,res,next) => {
     const account = await session.current(req,res)
     if (req.get('X-Qurlio-Account') && req.get('X-Qurlio-Account') !== (account?.user.id ?? 'guest')) return res.sendStatus(401)
@@ -51,9 +52,12 @@ export function createApp({ db, baseUrl, renderQR, staticDir, provider, sessionS
 
   app.post('/api/urls', perMinute(10), express.json({ limit: '16kb', inflate: false }), async (req, res) => {
     if (!req.is('application/json')) return res.sendStatus(415)
-    const link = await createLink(db, req.body?.originalUrl, req.body?.alias,res.locals.owner)
+    const controls = parseControls(req.body ?? {})
+    if (!controls) return res.status(400).json({code:'invalid_controls'})
+    if ((controls.customCode || controls.expiresAt || controls.maxVisits) && !res.locals.owner.userId) return res.sendStatus(403)
+    const link = await createLink(db, req.body?.originalUrl, req.body?.alias,res.locals.owner,controls,base)
     if (!link) return res.sendStatus(400)
-    res.status(201).json({ id:link.id,shortCode:link.shortCode,originalUrl:link.originalUrl,alias:link.alias,createdAt:link.createdAt, shortUrl: shorten(link), clicks: 0 })
+    res.status(201).json({ id:link.id,shortCode:link.shortCode,originalUrl:link.originalUrl,alias:link.alias,createdAt:link.createdAt, shortUrl: shorten(link), clicks: 0, expiresAt:link.expiresAt,maxVisits:link.maxVisits,quotaUsed:link.quotaUsed })
   })
 
   app.get('/api/urls', async (req, res) => {
@@ -84,6 +88,24 @@ export function createApp({ db, baseUrl, renderQR, staticDir, provider, sessionS
     res.json({ alias })
   })
 
+  app.patch('/api/urls/:ownedId/settings', perMinute(20), express.json({limit:'16kb',inflate:false}), async (req,res) => {
+    if (!res.locals.owner.userId) return res.sendStatus(403)
+    const body = req.body ?? {}
+    const originalUrl = destination(body.originalUrl,base)
+    if (!originalUrl) return res.sendStatus(400)
+    const controls = parseControls(body)
+    if (!controls || controls.customCode !== undefined || !('maxVisits' in body) || !('expiresAt' in body)) {
+      return res.status(400).json({code:'invalid_controls'})
+    }
+    const {maxVisits,expiresAt} = controls
+    const link = await db.url.update({
+      where:{id:res.locals.link.id,...res.locals.owner},
+      data:{originalUrl,maxVisits,expiresAt},
+      select:fields
+    })
+    res.json(link)
+  })
+
   app.get(['/api/urls/stats', '/api/urls/:ownedId/stats'], async (req, res) => {
     res.json(await analytics.stats(res.locals.link?.id,res.locals.owner))
   })
@@ -106,8 +128,16 @@ export function createApp({ db, baseUrl, renderQR, staticDir, provider, sessionS
   const limitRedirect = perMinute(240)
   const redirect = source => async (req, res) => {
     if (req.method !== 'GET') return res.sendStatus(405)
-    if (!/^[A-Za-z0-9_-]{8}$/.test(req.params.code)) return res.sendStatus(404)
-    const target = await visit(db, req.params.code, analytics, source)
+    if (!/^[A-Za-z0-9_-]{4,32}$/.test(req.params.code)) return res.sendStatus(404)
+    res.set('Cache-Control','no-store')
+    const target = await visit(db, req.params.code, analytics, source, classify(req.get('user-agent')))
+    if (target === 'expired' || target === 'exhausted') {
+      const reason = target === 'expired' ? 'ลิงก์หมดอายุแล้ว' : 'ลิงก์นี้เปิดครบจำนวนแล้ว'
+      return res.status(410).type('html').send(`<!doctype html><html lang="th"><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1"><title>${reason} · Qurlio</title>
+        <body style="font:16px system-ui;text-align:center;padding:15vh 1rem;color:#162644;background:#f6f8fc">
+        <img src="/qurlio-logo.png" width="144" alt="Qurlio"><h1>${reason}</h1><p>กรุณาติดต่อผู้แชร์เพื่อขอลิงก์ใหม่</p></body></html>`)
+    }
     if (!target) return res.sendStatus(404)
     res.set('Cache-Control', 'no-store').redirect(302, target)
   }
@@ -116,7 +146,7 @@ export function createApp({ db, baseUrl, renderQR, staticDir, provider, sessionS
 
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error)
-    res.sendStatus([400, 401, 413, 415, 429, 503].includes(error.status) ? error.status : 500)
+    res.sendStatus([400, 401, 409, 413, 415, 429, 503].includes(error.status) ? error.status : 500)
   })
 
   return app

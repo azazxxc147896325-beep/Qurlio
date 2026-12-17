@@ -4,8 +4,8 @@ export function analyticsStore(db) {
   return {
     compare: (query,owner) => comparison(db,owner,query),
     times: (query,owner) => visitTimes(db,owner,query),
-    async record(urlId, source = 'link') {
-      await db.clickEvent.create({ data: { urlId, source } })
+    async record(urlId, source = 'link', client) {
+      await db.clickEvent.create({ data: { urlId, source, ...client } })
     },
     async counts(owner) {
       const rows = await db.$queryRaw`
@@ -19,14 +19,17 @@ export function analyticsStore(db) {
       }
     },
     async stats(linkId = null, owner) {
-      const daily = await db.$queryRaw`
-        SELECT to_char(clicked_at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD') AS day,
+      const rows = await db.$queryRaw`
+        SELECT to_char(clicked_at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD') AS day, device, browser,
                count(*)::int AS clicks
         FROM click_events c JOIN urls u ON u.id=c.url_id
         WHERE (u.user_id=${owner.userId ?? null}::uuid OR u.guest_id=${owner.guestId ?? null}::uuid)
           AND (${linkId}::uuid IS NULL OR url_id = ${linkId}::uuid)
-        GROUP BY 1 ORDER BY 1`
-      return { total: daily.reduce((n, row) => n + row.clicks, 0), daily }
+        GROUP BY GROUPING SETS ((1),(device),(browser)) ORDER BY 1, clicks DESC`
+      const daily = rows.filter(row=>row.day).map(({day,clicks})=>({day,clicks}))
+      const distribution = key => rows.filter(row=>row[key]).map(row=>({name:row[key],count:row.clicks}))
+      const devices = distribution('device'), browsers = distribution('browser')
+      return { devices, browsers, total: daily.reduce((n, row) => n + row.clicks, 0), daily }
     }
   }
 }

@@ -1,0 +1,9 @@
+BEGIN;
+ALTER TABLE urls
+  ADD COLUMN expires_at TIMESTAMPTZ(6),
+  ADD COLUMN max_visits INTEGER CHECK (max_visits BETWEEN 1 AND 1000000),
+  ADD COLUMN quota_used INTEGER NOT NULL DEFAULT 0 CHECK (quota_used >= 0);
+ALTER TABLE click_events
+  ADD COLUMN device VARCHAR(12),
+  ADD COLUMN browser VARCHAR(20);
+COMMIT;

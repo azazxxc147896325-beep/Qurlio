@@ -5,13 +5,17 @@ export type Link = {
   originalUrl: string
   shortUrl: string
   createdAt: string
+  expiresAt: string | null
+  maxVisits: number | null
+  quotaUsed: number
   clicks: number
 }
 export type Summary = { linkCount: number, clickCount: number, qrCount: number }
 export type Page = Summary & { items: Link[], total: number }
 export const titleOf = (link: Link) => link.alias || new URL(link.originalUrl).hostname
 
-export type Stats = { total: number, daily: { day: string, clicks: number }[] }
+type Distribution = {name:string,count:number}[]
+export type Stats = { devices:Distribution, browsers:Distribution, total: number, daily: { day: string, clicks: number }[] }
 
 export class ApiError extends Error {}
 
@@ -33,7 +37,12 @@ export async function api<T>(path = '', options: RequestInit = {}): Promise<T> {
     const wait = Number(response.headers.get('Retry-After')) || 60
     throw new ApiError(`ส่งคำขอถี่เกินไป ลองอีกครั้งใน ${wait} วินาที`)
   }
-  if (options.method === 'PATCH' && response.status === 400) throw new ApiError('ชื่อเล่นต้องไม่เกิน 80 ตัวอักษร')
+  if (response.status === 409) throw new ApiError('รหัสลิงก์นี้ถูกใช้แล้ว กรุณาเลือกรหัสอื่น')
+  if (response.status === 403) throw new ApiError('กรุณาเข้าสู่ระบบเพื่อใช้ตัวเลือกขั้นสูง')
+  if (response.status === 400 && response.headers.get('content-type')?.includes('application/json')) {
+    throw new ApiError('ตรวจสอบรหัสลิงก์ คำสงวน โควตา และวันหมดอายุที่ต้องอยู่ในอนาคต')
+  }
+  if (options.method === 'PATCH' && !path.endsWith('/settings') && response.status === 400) throw new ApiError('ชื่อเล่นต้องไม่เกิน 80 ตัวอักษร')
   if (response.status === 400 || response.status === 413) {
     throw new ApiError('ใช้ URL แบบ HTTP หรือ HTTPS ไม่เกิน 4,096 ตัวอักษรหลังเข้ารหัส และไม่มีชื่อผู้ใช้หรือรหัสผ่าน')
   }

@@ -8,6 +8,7 @@ import { usePage } from './usePage'
 import { Details } from './Details'
 import { Overview } from './Overview'
 import { Account, SessionGate, type AccountProps } from './Account'
+import { ControlFields, controls } from './LinkControls'
 import './style.css'
 
 const CompareDialog = lazy(() => import('./CompareDialog'))
@@ -56,8 +57,9 @@ function App(props:AccountProps) {
     setBusy(true)
     setError('')
     try {
-      const link = await save<Link>('', { originalUrl, alias })
+      const link = await save<Link>('', { originalUrl, alias, ...controls(fields) })
       form.reset()
+      form.querySelector('details')?.removeAttribute('open')
       update(initialFilter)
       select({link, created: true})
       refresh()
@@ -81,7 +83,8 @@ function App(props:AccountProps) {
       <section className="hero">
         <h1 className="text-3xl font-bold sm:text-4xl">ย่อลิงก์ให้แชร์ง่าย</h1>
         <p className="mt-2 text-blue-100">สร้าง QR Code และติดตามยอดคลิกในที่เดียว</p>
-        <form onSubmit={create} className="mt-5 flex max-w-2xl flex-col gap-2 rounded-2xl bg-white p-2 text-slate-800 shadow-lg sm:flex-row">
+        <form onSubmit={create} className="mt-5 max-w-2xl">
+          <div className="flex flex-col gap-2 rounded-2xl bg-white p-2 text-slate-800 shadow-lg sm:flex-row">
           <label className="flex min-w-0 grow items-center gap-3 pl-3 text-slate-500">
             <Link2/><input name="url" type="url" required maxLength={4096} aria-describedby="privacy-note" pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" title="ใช้ http:// หรือ https://" placeholder="วาง URL ที่ต้องการย่อ" aria-label="URL ที่ต้องการย่อ" className="h-12 min-w-0 grow text-slate-900" readOnly={busy}/>
           </label>
@@ -89,13 +92,18 @@ function App(props:AccountProps) {
             <Tag size={17} className="shrink-0"/><input name="alias" maxLength={80} aria-label="ชื่อเล่นลิงก์ (ไม่บังคับ)" placeholder="ชื่อเล่น (ไม่บังคับ)" className="h-11 min-w-0 grow text-slate-900" readOnly={busy}/>
           </label>
           <button className="action shrink-0" disabled={busy}>{busy ? 'กำลังสร้าง…' : 'ย่อลิงก์'}<ArrowRight/></button>
+          </div>
+          {props.user && <details className="mt-3">
+            <summary className="w-fit cursor-pointer rounded-lg py-1 text-sm font-medium text-white underline-offset-4 hover:underline">ตัวเลือกขั้นสูง</summary>
+            <div className="mt-2 rounded-2xl bg-white p-4"><ControlFields/></div>
+          </details>}
         </form>
         <p id="privacy-note" className="mt-3 max-w-2xl text-sm text-white">{props.user ? 'ประวัติเป็นของคุณเท่านั้น ผู้ที่มีลิงก์สั้นเปิดปลายทางได้' :
           <>ประวัติผู้เยี่ยมชมอยู่ในเบราว์เซอร์นี้สูงสุด 24 ชม. <button className="font-semibold underline underline-offset-2" onClick={()=>props.open('register')}>สมัครสมาชิก</button> เพื่อเก็บลิงก์ที่สร้างหลังเข้าสู่ระบบ</>}</p>
         {error && <p role="alert" className="mt-3">{error}</p>}
       </section>
       <Overview days={days} setDays={setDays} summary={summary} selected={selected} choose={choose} revision={revision} edits={edits}/>
-      <History compare={()=>setCompare(true)} filter={filter} update={update} data={data} error={failed} refresh={refresh}
+      <History member={!!props.user} compare={()=>setCompare(true)} filter={filter} update={update} data={data} error={failed} refresh={refresh}
         chart={showChart} details={link=>select({link,created:false})}
         saved={link=>{
           if (link.id===selected?.id) setSelected(link)

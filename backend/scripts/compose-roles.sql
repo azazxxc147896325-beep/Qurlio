@@ -11,7 +11,7 @@ BEGIN
 END $$;
 GRANT USAGE ON SCHEMA public TO url_app, analytics_app;
 GRANT SELECT, INSERT ON urls TO url_app;
-GRANT UPDATE (alias) ON urls TO url_app;
+GRANT UPDATE (alias, original_url, expires_at, max_visits, quota_used) ON urls TO url_app;
 GRANT SELECT, INSERT ON click_events TO analytics_app;
 DROP POLICY IF EXISTS local_urls ON urls;
 CREATE POLICY local_urls ON urls TO url_app USING (true) WITH CHECK (true);

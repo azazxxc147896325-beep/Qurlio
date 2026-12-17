@@ -1,4 +1,5 @@
 import { parseComparison } from './comparison.js'
+import { devices, browsers } from '../controls.js'
 import express from 'express'
 import { timingSafeEqual } from 'node:crypto'
 import { analyticsStore } from './store.js'
@@ -26,7 +27,10 @@ export function createAnalyticsApp({ db, token }) {
     if (typeof id !== 'string' || !uuid.test(id)) return res.sendStatus(400)
     const source = req.body.source ?? 'link'
     if (!['link','qr'].includes(source)) return res.sendStatus(400)
-    await store.record(id,source)
+    const {device,browser} = req.body
+    if ((device !== undefined || browser !== undefined) &&
+        (!devices.includes(device) || !browsers.includes(browser))) return res.sendStatus(400)
+    await store.record(id,source,{device,browser})
     res.sendStatus(204)
   })
   app.use((req,res,next) => {

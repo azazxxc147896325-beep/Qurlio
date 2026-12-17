@@ -54,7 +54,7 @@ async function fixture(t, mode) {
       findMany: async ({where}) => rows('SELECT ' + fields + ' FROM urls WHERE guest_id=$1',where.guestId)
     },
     clickEvent: {
-      create: ({ data }) => rows('INSERT INTO click_events(url_id,source) VALUES ($1,$2)', data.urlId, data.source),
+      create: ({ data }) => rows('INSERT INTO click_events(url_id,source,device,browser) VALUES ($1,$2,$3,$4)', data.urlId, data.source,data.device,data.browser),
       groupBy: () => rows(`SELECT url_id AS "urlId", json_build_object('_all', count(*)) AS "_count"
         FROM click_events GROUP BY url_id`)
     },
@@ -96,9 +96,10 @@ async function checkLifecycle(t, mode) {
   await send(server, '/' + JSON.parse(second.data).shortCode)
   await rows("UPDATE click_events SET clicked_at='2026-12-16 17:00:00+00'")
   const combined = await send(server, api + '/stats')
-  assert.deepEqual(JSON.parse(combined.data), { total: 3, daily: [{ day: '2026-12-17', clicks: 3 }] })
+  const clients = count=>({devices:[{name:'other',count}],browsers:[{name:'Other',count}]})
+  assert.deepEqual(JSON.parse(combined.data), { ...clients(3),total: 3, daily: [{ day: '2026-12-17', clicks: 3 }] })
   const stats = await send(server, api + '/' + id + '/stats')
-  assert.deepEqual(JSON.parse(stats.data), { total: 2, daily: [{ day: '2026-12-17', clicks: 2 }] })
+  assert.deepEqual(JSON.parse(stats.data), { ...clients(2),total: 2, daily: [{ day: '2026-12-17', clicks: 2 }] })
 }
 
 for (const mode of ['standalone', 'split']) {
@@ -162,7 +163,7 @@ test('headers cover static files and API, invalid requests do not access storage
   assert.equal((await send(server, api, {}, {'Content-Type':'text/plain'})).status, 415)
   assert.equal((await send(server, api, {originalUrl:'a'.repeat(17000)})).status, 413)
   assert.equal((await send(server, api, {}, {'Sec-Fetch-Site':'cross-site'})).status, 403)
-  assert.equal((await send(server, '/bad-code-long')).status, 404)
+  assert.equal((await send(server, '/'+'a'.repeat(33))).status, 404)
   assert.throws(() => createApp({baseUrl:'javascript:invalid'}), /PUBLIC_BASE_URL/)
 })
 

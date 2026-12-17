@@ -1,3 +1,4 @@
+import { Audience } from './Audience'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link2, MousePointerClick, QrCode } from 'lucide-react'
 import { LinkPicker, type Selection } from './LinkPicker'
@@ -19,6 +20,7 @@ function Trend({ revision, id, days }: {revision: number, id?: string, days: num
   if (!stats) return pending
   return <Suspense fallback={pending}>
     <ClickChart stats={stats} days={days}/>
+    <div className="@container"><Audience stats={stats}/></div>
   </Suspense>
 }
 

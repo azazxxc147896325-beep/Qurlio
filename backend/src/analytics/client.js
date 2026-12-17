@@ -32,7 +32,7 @@ export function analyticsClient(base, token, request = fetch) {
     }
   }
   return {
-    record: (urlId,source) => call('/events', {urlId,source}),
+    record: (urlId,source,client) => call('/events', {urlId,source,...client}),
     compare: (query,owner) => call('/compare',reportBody(query),owner),
     times: (query,owner) => call('/times',reportBody(query),owner),
     counts: owner => call('/counts', undefined, owner),

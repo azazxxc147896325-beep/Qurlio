@@ -41,7 +41,8 @@ export async function history(db, analytics, shorten, { q, sort, page, size, ids
       SELECT * FROM ranked ORDER BY position LIMIT ${size} OFFSET ${(page - 1) * size}
     )
     SELECT w.id, w.alias, w.original_url AS "originalUrl", w.short_code AS "shortCode",
-           w.created_at AS "createdAt", w.clicks, totals.*
+           w.created_at AS "createdAt", w.expires_at AS "expiresAt", w.max_visits AS "maxVisits",
+           w.quota_used AS "quotaUsed", w.clicks, totals.*
     FROM (SELECT (SELECT count(*)::int FROM matches) AS total,
                  (SELECT count(*)::int FROM owned) AS "linkCount") totals
     LEFT JOIN windowed w ON true ORDER BY w.position`

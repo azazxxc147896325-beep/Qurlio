@@ -1,6 +1,7 @@
+import { LinkSettings, LinkStatus } from './LinkControls'
 import { Favicon } from './Favicon'
 import { useState } from 'react'
-import { ChartNoAxesCombined, ChartNoAxesColumn, ChevronLeft, ChevronRight, Link2, Pencil, QrCode, Search } from 'lucide-react'
+import { ChartNoAxesCombined, ChartNoAxesColumn, ChevronLeft, ChevronRight, Link2, Pencil, QrCode, Search, Settings2 } from 'lucide-react'
 import { titleOf, type Link, type Page } from './api'
 import { CopyButton } from './Details'
 import { AliasEditor } from './AliasEditor'
@@ -9,6 +10,7 @@ const date = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeZone: '
 export const initialFilter = { query:'', sort:'newest', page:1, size:10 }
 
 type Props = {
+  member:boolean
   filter:typeof initialFilter
   update:(filter:typeof initialFilter)=>void
   data?:Page
@@ -20,7 +22,8 @@ type Props = {
   saved:(link:Link)=>void
 }
 
-export function History({compare,filter,update,data,error,refresh,chart,details,saved}:Props) {
+export function History({member,compare,filter,update,data,error,refresh,chart,details,saved}:Props) {
+  const [settings, configure] = useState<Link>()
   const [editing, edit] = useState<Link>()
   const {page,size,query,sort} = filter
   const pages = Math.ceil((data?.total ?? 0)/size)
@@ -62,9 +65,11 @@ export function History({compare,filter,update,data,error,refresh,chart,details,
               <Favicon url={link.originalUrl} size={28}/>
               <strong className="truncate" title={titleOf(link)}>{titleOf(link)}</strong>
               <button className="icon shrink-0" title="แก้ไขชื่อเล่น" aria-label={'แก้ไขชื่อเล่น '+titleOf(link)} onClick={()=>edit(link)}><Pencil/></button>
+              {member && <button className="icon shrink-0" title="ตั้งค่าลิงก์และ QR" aria-label={'ตั้งค่าลิงก์และ QR '+titleOf(link)} onClick={()=>configure(link)}><Settings2/></button>}
             </div>
             <a href={link.shortUrl} target="_blank" rel="noopener noreferrer" className="block truncate font-medium text-blue-700 hover:underline">{link.shortUrl}</a>
             <p className="mt-1 truncate text-sm text-slate-600" title={link.originalUrl}>{link.originalUrl}</p>
+            <LinkStatus link={link}/>
           </div>
           <time className="text-sm text-slate-600" dateTime={link.createdAt}>{date.format(new Date(link.createdAt))}</time>
           <button className="flex min-h-10 w-fit items-center gap-1 rounded-lg bg-blue-50 px-2 py-1 text-sm font-semibold text-blue-700 hover:bg-blue-100"
@@ -102,6 +107,7 @@ export function History({compare,filter,update,data,error,refresh,chart,details,
         </div>
       </nav>
     </div>
+    {settings && <LinkSettings link={settings} saved={saved} close={()=>configure(undefined)}/>}
     {editing && <AliasEditor link={editing} saved={saved} close={()=>edit(undefined)}/>}
   </section>
 }
