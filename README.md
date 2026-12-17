@@ -1,5 +1,7 @@
 # Qurlio
 
+**คู่มือติดตั้ง** · [Docker Compose (แนะนำ)](#install-docker) · [Node.js และ PostgreSQL](#install-node) · [เปิดระบบสมาชิก](#install-auth) · [แก้ปัญหาการติดตั้ง](#install-help)
+
 [เปิด Qurlio บน Render](https://qurlio.onrender.com/) เพื่อย่อลิงก์ ดาวน์โหลด QR Code และดูยอดคลิกรายวันตามเวลาไทย
 
 ### ทดลองใช้งาน
@@ -63,24 +65,100 @@ API เพิ่มฟิลด์ตัวเลือกใน POST /api/urls 
 
 [ดู DFD Level 0, ER Diagram, Microservices และฟังก์ชันเสริมข้อ 6](docs/assignment-th.md)
 
-## บัญชีและการยืนยันอีเมล
+<a id="install-docker"></a>
 
-อ่าน [คู่มือ Supabase Auth, OTP, SMTP และ Migration ภาษาไทย](docs/auth-th.md) ก่อนเชื่อมต่อโปรเจกต์จริง
+## วิธีติดตั้งด้วย Docker Compose (แนะนำ)
 
-- เปิดเว็บโดยไม่ตั้งค่า Auth ได้ในโหมด Guest ประวัติแยกตาม cookie ที่ลงนามและมีอายุสูงสุด 24 ชั่วโมง สมาชิกต้องยืนยันอีเมลก่อนดูข้อมูลส่วนตัว
-- ตั้งค่า `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` และ `SUPABASE_JWT_ALG` สำหรับ URL Service เท่านั้น เปิด Confirm email และตั้ง OTP หกหลัก 600 วินาที ใช้ [อีเมลสมัครสมาชิก](emails/confirmation.html) และ [อีเมลกู้บัญชี](emails/recovery.html)
-- ทดสอบระบบบัญชีแยกจากฐานข้อมูลจริงด้วย `sh scripts/verify-auth.sh` ใช้ GoTrue และ Mailpit ชั่วคราวใน Docker ลิงก์เดิมไม่มีเจ้าของและไม่ถูกโอนให้บัญชีใหม่
-- เมื่อเรียก API ด้วยเครื่องมืออื่น เริ่มจาก GET /api/auth/session และเก็บ cookie เพื่อใช้กับคำขอถัดไป
+วิธีนี้เริ่มหน้าเว็บ, URL Service, Analytics Service และ PostgreSQL 16 ในเครื่อง ใช้โหมดผู้เยี่ยมชมได้ทันทีโดยไม่ต้องมีบัญชี Supabase หรือไฟล์ `.env` และไม่ต้องติดตั้ง Node.js หรือ PostgreSQL บนเครื่อง
 
-## เปิดด้วย Docker Compose
+### 1. เตรียมเครื่อง
 
-เปิด Docker Desktop แล้วรันจากโฟลเดอร์ Qurlio
+ติดตั้ง [Git](https://git-scm.com/downloads) และ [Docker Desktop](https://docs.docker.com/desktop/) แล้วเปิด Docker Desktop ให้พร้อมใช้งาน บน Linux ใช้ Docker Engine พร้อม Compose plugin ได้ ต้องใช้ Compose ที่รองรับ `up --wait` และมีอินเทอร์เน็ตสำหรับดาวน์โหลดอิมเมจและแพ็กเกจครั้งแรก
+
+เปิด Terminal หรือ PowerShell แล้วตรวจว่า Git และ Compose แสดงเวอร์ชัน และ Docker แสดงข้อมูลทั้ง Client และ Server
+
+```sh
+git --version
+docker version
+docker compose version
+```
+
+### 2. ดาวน์โหลดโค้ด
+
+```sh
+git clone https://github.com/azazxxc147896325-beep/Qurlio.git
+cd Qurlio
+```
+
+หากดาวน์โหลดเป็น ZIP ให้แตกไฟล์แล้วเปิด Terminal ในโฟลเดอร์ที่มี `compose.yaml` ใช้โฟลเดอร์นี้เป็นจุดเริ่มต้นสำหรับคำสั่งด้านล่าง
+
+### 3. เริ่มระบบและสร้างตารางอัตโนมัติ
+
+**macOS / Linux / Git Bash** รันสคริปต์นี้
 
 ```sh
 ./scripts/start-local.sh
 ```
 
-เปิด [Dashboard](http://localhost:8080) ใช้ PostgreSQL ใน Docker แยกจาก Supabase และไม่ต้องตั้งไฟล์ .env ข้อมูลเดิมใน Supabase จะไม่ปรากฏบนเว็บนี้ หากพอร์ตซ้ำใช้ `QURLIO_PORT=8081 ./scripts/start-local.sh` และเปิดพอร์ต 8081
+**Windows PowerShell** หรือเครื่องที่ไม่มี Bash ใช้คำสั่งต่อไปนี้แทนสคริปต์ หากคำสั่งใดพบข้อผิดพลาด ให้แก้ไขก่อนทำขั้นต่อไป
+
+```powershell
+docker compose config --quiet
+docker compose up --build -d --wait
+docker compose ps -a
+```
+
+| บริการ | สถานะที่ควรเห็น | หน้าที่ |
+|---|---|---|
+| `db` | healthy | เก็บข้อมูลใน PostgreSQL ของเครื่องนี้ |
+| `migrate` | Exited (0) | สร้างตารางและตั้งสิทธิ์เสร็จแล้ว จึงหยุดตามปกติ |
+| `analytics-service` | healthy | บันทึกและสรุปยอดเข้าชม |
+| `url-service` | healthy | จัดการลิงก์ เซสชัน และ QR |
+| `frontend` | healthy | ให้บริการหน้าเว็บและส่งคำขอไปยัง API |
+
+### 4. ตรวจผลการติดตั้ง
+
+1. เปิด [หน้าตรวจสถานะ](http://localhost:8080/healthz) ควรได้รับ HTTP 200 แล้วเปิด [Qurlio](http://localhost:8080) ประวัติเริ่มต้นจะว่าง เพราะฐานข้อมูลนี้แยกจากเว็บสาธิต
+2. วาง `https://example.org/` แล้วกด **ย่อลิงก์** ลองดาวน์โหลด QR และเปิดลิงก์สั้นในแท็บใหม่ ควรเห็นหน้า Example Domain
+3. กลับมาแท็บเดิม กด **รีเฟรชข้อมูล** แล้วตรวจว่ายอดเปิดเพิ่มขึ้น ใช้ชื่อโฮสต์ `localhost` ตลอดเพื่อให้เบราว์เซอร์ส่งคุกกี้ชุดเดิม
+4. หากต้องการสแกนจากโทรศัพท์ ให้สร้าง QR บน [เว็บสาธิตออนไลน์](https://qurlio.onrender.com/) เพราะ `localhost` บนโทรศัพท์หมายถึงตัวโทรศัพท์เอง
+
+<a id="install-auth"></a>
+
+### 5. เปิดระบบสมาชิกและ OTP (ทางเลือก)
+
+1. ใช้โปรเจกต์ Supabase สำหรับทดสอบ เปิด Email และ Confirm email ตั้ง OTP 6 หลัก อายุ 600 วินาที และใส่แม่แบบสมัครกับกู้รหัสผ่านตาม [คู่มือภาษาไทย](docs/auth-th.md)
+2. ตั้ง Site URL เป็น `http://localhost:8080` และเพิ่ม `http://localhost:8080/` ใน Redirect URLs หากเปลี่ยนพอร์ตให้ปรับทั้งสองค่าให้ตรงกัน
+3. สร้างหรือแก้ไฟล์ `.env` ข้าง `compose.yaml` ใส่ค่าจากโปรเจกต์ทดสอบ โดยตั้งอัลกอริทึมให้ตรงกับ Signing Key ของโปรเจกต์ ตัวอย่างนี้ใช้ ES256
+
+```dotenv
+SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY
+SUPABASE_JWT_ALG=ES256
+```
+
+4. รัน `docker compose up -d --wait` อีกครั้ง แล้วเปิดหน้าเว็บใหม่ สมัครด้วยอีเมลที่รับรหัสได้และยืนยัน OTP ก่อนตรวจกราฟหรือเปรียบเทียบลิงก์ ประวัติ Guest จะอยู่แยกจากสมาชิก
+
+Compose ใช้ Supabase สำหรับบัญชี ส่วนข้อมูลลิงก์ยังอยู่ใน PostgreSQL ของ Docker ห้ามใส่ Service Role Key หรือส่งไฟล์ `.env` ขึ้น GitHub หากต้องการทดสอบโดยไม่ส่งอีเมลจริง ใช้ Node.js 24 กับ Docker แล้วรัน `sh scripts/verify-auth.sh` ในเชลล์ที่รองรับ sh
+
+### 6. หยุดและเปิดใหม่
+
+- หยุดชั่วคราวด้วย `docker compose stop` แล้วเปิดด้วย `docker compose start` หรือใช้ `docker compose up -d --wait` เพื่อตรวจความพร้อม
+- ลบคอนเทนเนอร์โดยเก็บข้อมูลด้วย `docker compose down` แล้วเริ่มใหม่ตามขั้นตอนที่ 3 หลีกเลี่ยง `down -v` เพราะจะลบ volume ที่เก็บฐานข้อมูลและกุญแจของระบบ
+
+<a id="install-help"></a>
+
+### แก้ปัญหาการติดตั้ง
+
+| อาการ | วิธีตรวจและแก้ไข |
+|---|---|
+| Docker ติดต่อ Server ไม่ได้ | เปิด Docker Desktop หรือเริ่ม Docker Engine แล้วลอง `docker version` อีกครั้ง |
+| พอร์ต 8080 ถูกใช้งาน | เพิ่ม `QURLIO_PORT=8081` ในไฟล์ `.env` ข้าง `compose.yaml` รันขั้นตอนที่ 3 ซ้ำ แล้วเปิด http://localhost:8081 |
+| สคริปต์ขึ้น Permission denied | ใช้ `sh scripts/start-local.sh` หรือใช้คำสั่ง Compose ในขั้นตอนที่ 3 |
+| บริการขึ้น unhealthy หรือ migrate ออกด้วยรหัสอื่น | รัน `docker compose ps -a` และ `docker compose logs --tail=80 db migrate url-service analytics-service frontend` ตรวจข้อผิดพลาดก่อนสั่งเริ่มใหม่ เก็บ volume เดิมไว้ |
+| เข้าเว็บได้แต่ใช้บัญชีไม่ได้ | ตรวจตำแหน่งไฟล์ `.env` และค่าทั้งสามในขั้นตอนที่ 5 แล้วสร้างคอนเทนเนอร์ที่เปลี่ยนค่าด้วย `docker compose up -d --wait` |
+
+### การเชื่อมต่อระหว่างบริการ
 
 ```mermaid
 flowchart LR
@@ -100,26 +178,46 @@ flowchart LR
 - url-service จัดการลิงก์และ QR ส่วน analytics-service บันทึกเหตุการณ์และคำนวณสถิติ ใช้ PostgreSQL ร่วมกัน URL Service จัดการ urls และ auth_sessions ส่วน Analytics อ่านเฉพาะ id, user_id, guest_id ของ urls เพื่อกรองยอดคลิกตามเจ้าของ
 - หาก Analytics ไม่ตอบภายใน 3 วินาที URL Service ยังส่ง 302 ได้ แต่อาจขาดยอดคลิก ไม่มีคิวส่งซ้ำ การอ่านสถิติที่ล้มเหลวตอบ 503
 - เปิดเฉพาะ frontend ที่ loopback ของเครื่องนี้ ใช้รหัสฐานข้อมูลและ scripts/compose-roles.sql เฉพาะเดโมใน Docker ห้ามใช้กับ Supabase หรือ production
-- `docker compose logs -f url-service analytics-service` ดูบันทึกการทำงาน และ `docker compose down` หยุดระบบโดยเก็บข้อมูลใน volume
-- `node scripts/check-compose.mjs` ใช้ Node.js 24 ทดสอบทั้งระบบ โดยเพิ่มลิงก์ example.org และหนึ่งคลิกในฐานข้อมูลเดโม หากเปลี่ยนพอร์ตให้กำหนด QURLIO_PORT ค่าเดียวกัน
 
-## รันแบบเดิมโดยไม่ใช้ Docker
+<a id="install-node"></a>
 
-ใช้ Node.js 24 และ PostgreSQL ในฐานข้อมูลแยกสำหรับโปรเจกต์นี้ ถ้าไม่ได้ตั้ง ANALYTICS_URL จะใช้โมดูลสถิติใน process เดียวตามเดิม
+## วิธีติดตั้งด้วย Node.js และ PostgreSQL โดยไม่ใช้ Docker
+
+### 1. เตรียมฐานข้อมูลและแพ็กเกจ
+
+ติดตั้ง [Node.js 24 พร้อม npm](https://nodejs.org/en/download) และ [PostgreSQL 16](https://www.postgresql.org/download/) เริ่ม PostgreSQL แล้วตรวจด้วย `node -v`, `npm -v` และ `psql --version` ดาวน์โหลดโค้ดตามขั้นตอนที่ 2 ด้านบน
+
+สร้างฐานข้อมูลว่างสำหรับพัฒนาโดยเฉพาะด้วย `createdb -h localhost -U postgres qurlio_local` หรือใช้ pgAdmin สร้างฐานชื่อ `qurlio_local` หากชื่อนี้มีข้อมูลอยู่แล้ว ให้ใช้ชื่อใหม่และแก้ URL ทั้งสองค่าให้ตรงกัน
+
+จากรากโปรเจกต์ ติดตั้งและ build หน้าเว็บก่อน จากนั้นติดตั้ง API
 
 ```sh
-cd backend
+cd frontend
 npm install
-cp -n .env.example .env
+npm run build
+cd ../backend
+npm ci
 ```
 
-ทดสอบด้วย `npm test` ได้หลังติดตั้งแพ็กเกจ ชุดทดสอบใช้ PGlite ในหน่วยความจำและไม่เขียนข้อมูลลง Supabase
+### 2. ตั้งค่า backend/.env
 
-ตั้งค่า DATABASE_URL สำหรับ API, DIRECT_URL สำหรับ migration และ PUBLIC_BASE_URL เป็น URL ของ API ในไฟล์ .env ก่อนรันคำสั่งต่อไปนี้
+ในโฟลเดอร์ `backend` คัดลอก `.env.example` เป็น `.env` เฉพาะเมื่อยังไม่มีไฟล์นี้ ใช้ `cp -n .env.example .env` หรือ PowerShell `if (!(Test-Path .env)) { Copy-Item .env.example .env }`
 
-สำหรับ Supabase ให้ใช้ PostgreSQL connection string จากหน้า Connect ของโปรเจกต์ทั้งสองค่า โดยใช้การเชื่อมต่อแบบ Direct หรือ Session สำหรับ migration เก็บรหัสผ่านไว้ใน .env เท่านั้น คีย์ของ Supabase API ใช้แทน connection string ไม่ได้
+แก้ค่าต่อไปนี้ โดยแทน `YOUR_PASSWORD` ด้วยรหัส PostgreSQL ที่เข้ารหัสอักขระพิเศษสำหรับ URL และแทน `YOUR_RANDOM_SECRET` ด้วยผลจาก `node -p "require('node:crypto').randomBytes(32).toString('hex')"`
 
-Migration เปิด Row Level Security บน urls, click_events และ auth_sessionsโดยไม่มี policy สำหรับผู้ใช้ทั่วไป ให้ API เชื่อมต่อด้วย role เจ้าของตารางและเก็บข้อมูลเชื่อมต่อไว้ฝั่ง server
+```dotenv
+DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/qurlio_local
+DIRECT_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/qurlio_local
+PUBLIC_BASE_URL=http://localhost:3000
+PORT=3000
+SESSION_SECRET=YOUR_RANDOM_SECRET
+```
+
+เว้น `SUPABASE_URL` และ `SUPABASE_PUBLISHABLE_KEY` ว่างสำหรับ Guest หากต้องการสมาชิกให้ทำตาม [ขั้นตอนเปิดระบบสมาชิก](#install-auth) โดยใส่ค่าใน `backend/.env` เปลี่ยนพอร์ตเป็น 3000 และเริ่ม Node ใหม่ เมื่อไม่ตั้ง `ANALYTICS_URL` ระบบสถิติจะทำงานใน process ของ API
+
+### 3. สร้าง Prisma Client และเปิดเว็บ
+
+ตรวจว่า `DATABASE_URL` และ `DIRECT_URL` ชี้ไปยังฐานพัฒนาเดียวกันก่อนรัน Migration จากโฟลเดอร์ `backend` คำสั่ง `check:db` สร้างลิงก์และคลิกเพื่อตรวจสอบแล้ว rollback เฉพาะธุรกรรมทดสอบ
 
 ```sh
 npm run generate
@@ -128,6 +226,30 @@ npm run check:db
 npm test
 npm start
 ```
+
+เปิด [Qurlio ในเครื่อง](http://localhost:3000) แล้วทดสอบย่อลิงก์ตามขั้นตอนตรวจผลด้านบน กด Ctrl+C ใน Terminal เพื่อหยุดเซิร์ฟเวอร์
+
+### 4. ทดสอบและพัฒนาต่อ
+
+ชุดทดสอบ Backend ใช้ PGlite ในหน่วยความจำ สำหรับ Frontend เปิด Terminal อีกหน้าจากรากโปรเจกต์แล้วรัน
+
+```sh
+cd frontend
+npm test
+npm run dev
+```
+
+เปิด URL ที่ Vite แสดง โดยให้ Backend ที่พอร์ต 3000 ทำงานอยู่ Vite ส่งต่อ `/api` ไปยัง Backend หากต้องการให้ Express แสดงหน้าเว็บที่แก้ล่าสุด ให้รัน `npm run build` ใน `frontend` อีกครั้ง
+
+### การเชื่อมต่อฐานข้อมูลภายนอก
+
+สำหรับ Supabase ให้ใช้ PostgreSQL connection string จากหน้า Connect ของโปรเจกต์ทั้งสองค่า โดยใช้การเชื่อมต่อแบบ Direct หรือ Session สำหรับ migration เก็บรหัสผ่านไว้ใน .env เท่านั้น คีย์ของ Supabase API ใช้แทน connection string ไม่ได้
+
+Migration เปิด Row Level Security บน urls, click_events และ auth_sessions โดยไม่มี policy สำหรับผู้ใช้ทั่วไป ให้ API เชื่อมต่อด้วย role เจ้าของตารางและเก็บข้อมูลเชื่อมต่อไว้ฝั่ง server
+
+## รายละเอียดการใช้งานและ API
+
+เมื่อเรียก API โดยตรง ให้เริ่มด้วย `GET /api/auth/session` แล้วส่งคุกกี้ที่ได้รับไปกับคำขอถัดไป
 
 ### ไอคอนเว็บไซต์
 
@@ -143,7 +265,7 @@ npm start
 - รัน `sh scripts/verify-history.sh` ด้วย Docker Compose, Node และ agent-browser เพื่อทดสอบผ่านพอร์ต 18080 และ Mailpit 18081 สคริปต์สร้างโปรเจกต์แยก เพิ่มข้อมูลจำลอง 1,000 ลิงก์ และลบเฉพาะโปรเจกต์ทดสอบพร้อม volume หลังจบ ตรวจผล errors, console และ HTTP 400–599 ที่ท้ายคำสั่ง
 - Migration `202612160003_link_alias` เพิ่มคอลัมน์ nullable ให้ตรวจว่ารัน migrate และตั้งสิทธิ์ Compose เวอร์ชันใหม่แล้วก่อนเปิดใช้ API
 
-ส่ง POST /api/urls ด้วย JSON `{"originalUrl":"https://example.org/"}` แล้วเปิด shortUrl เพื่อบันทึกคลิก ดูประวัติที่ GET /api/urls และใช้ id ที่ได้กับ GET /api/urls/:id/qr และ GET /api/urls/:id/stats
+ส่ง POST /api/urls ด้วย JSON `{"originalUrl":"https://example.org/"}` แล้วเปิด shortUrl เพื่อบันทึกคลิก ดูประวัติที่ GET /api/urls และใช้ id ที่ได้กับ GET /api/urls/:id/qr ส่วน GET /api/urls/:id/stats ใช้ได้เฉพาะสมาชิกเจ้าของลิงก์
 
 ## ข้อจำกัดของเดโม
 
@@ -153,20 +275,6 @@ npm start
 - ตัวนับอยู่ในหน่วยความจำของแต่ละ process และเริ่มใหม่เมื่อรีสตาร์ต หากขยายหลาย instance ต้องใช้ตัวนับร่วม
 - ค่าเริ่มต้น TRUST_PROXY_HOPS=0 ใช้ IP ที่เชื่อมต่อโดยตรง หากอยู่หลัง reverse proxy ตรวจจำนวน proxy ที่เชื่อถือได้ทุกเส้นทางก่อนปรับค่า มิฉะนั้นผู้ใช้หลายคนอาจแชร์โควตาเดียวกัน
 - ใช้เว็บและ API บน origin เดียวกัน ทดสอบด้วย HTTPS และตรวจสิทธิ์ของ Supabase Data API ก่อนเปิดให้บุคคลอื่นใช้
-
-## Dashboard
-
-ใช้ Node.js 24 เปิด Terminal ที่โฟลเดอร์โปรเจกต์
-
-```sh
-cd frontend
-npm install
-npm run build
-cd ../backend
-npm start
-```
-
-เปิด http://localhost:3000 หลัง build แล้ว Express จะให้บริการทั้งหน้าเว็บและ API หากต้องการแก้หน้าเว็บระหว่างพัฒนา ให้เปิดอีก Terminal ใน frontend แล้วรัน `npm run dev` โดย Vite จะส่งคำขอ /api ไปยังพอร์ต 3000
 
 เมื่อนำขึ้นออนไลน์ ให้ build frontend ก่อนเริ่ม backend และตั้ง PUBLIC_BASE_URL เป็น URL สาธารณะของเซิร์ฟเวอร์ เพื่อให้ลิงก์และ QR ใช้งานจากอุปกรณ์อื่นได้
 
